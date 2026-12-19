@@ -212,6 +212,39 @@ async function backup() {
   } catch {}
 }
 
+// ---------- Connected markets: full uranium industry (same 14 members as Finviz "Uranium"), sorted by change ----------
+const URANIUM = ["UUUU", "CCJ", "NXE", "UEC", "DNN", "LEU", "UROY", "URG", "EU", "ISOU", "NUCL", "AEC", "JAGU", "LIS"];
+const BENCH = { URA: "Uranium ETF", SPY: "S&P 500", QQQ: "Nasdaq 100" };
+const baseLinks = window.loadLinks;
+if (typeof baseLinks === "function" && typeof quick === "function") {
+  window.loadLinks = async function (my, again) {
+    const t = ticker;
+    if (!URANIUM.includes(t)) return baseLinks(my, again);
+    const box = document.getElementById("links");
+    if (!box) return;
+    if (!again) box.innerHTML = '<p class="sub">Loading...</p>';
+    const syms = URANIUM.concat(Object.keys(BENCH));
+    const qs = await Promise.all(syms.map(x => quick(x).catch(() => null)));
+    if (my !== turn || t !== ticker) return;
+    const rows = syms.map((x, i) => ({ s: x, c: qs[i] && qs[i].c ? qs[i].c : null, v: qs[i] && qs[i].c ? qs[i].dp : null })).filter(r => r.v != null);
+    const ind = rows.filter(r => URANIUM.includes(r.s)).sort((a, b) => b.v - a.v);
+    const bench = rows.filter(r => BENCH[r.s]);
+    const pc = v => '<span class="' + (v > 0 ? "up" : v < 0 ? "down" : "") + '">' + Math.abs(v).toFixed(2) + "%</span>";
+    const px = c => c < 1 ? c.toFixed(4) : c.toFixed(2);
+    const line = (r, label) => '<div' + (r.s === t ? ' style="font-weight:700;background:rgba(96,165,250,.14);border-radius:4px"' : "") + '><dt><a href="#" data-go="' + r.s + '">' + r.s + "</a> " + (label ? esc(label) : '<span class="sub">$' + px(r.c) + "</span>") + "</dt><dd>" + pc(r.v) + "</dd></div>";
+    const peers = ind.filter(r => r.s !== t).map(r => r.v).sort((a, b) => a - b);
+    const med = peers.length ? (peers.length % 2 ? peers[peers.length >> 1] : (peers[peers.length / 2 - 1] + peers[peers.length / 2]) / 2) : null;
+    const me = ind.find(r => r.s === t), rank = ind.findIndex(r => r.s === t) + 1, up = ind.filter(r => r.v > 0).length;
+    let say = "";
+    if (me && med != null) {
+      const g = me.v - med;
+      say = t + " ranks #" + rank + " of " + ind.length + " uranium stocks today and is " + (Math.abs(g) < 0.5 ? "moving with the group" : Math.abs(g).toFixed(1) + " points " + (g > 0 ? "stronger" : "weaker") + " than the group median") + " (" + (med >= 0 ? "+" : "") + med.toFixed(2) + "%). " + up + " of " + ind.length + " are up.";
+    }
+    box.innerHTML = '<p class="sub" style="margin:0 0 4px">Uranium industry, sorted by today\'s change</p><dl>' + ind.map(r => line(r)).join("") + '</dl><p class="sub" style="margin:8px 0 4px">Benchmarks</p><dl>' + bench.map(r => line(r, BENCH[r.s])).join("") + "</dl>" + (say ? '<p class="sub">' + esc(say) + "</p>" : "");
+  };
+  if (URANIUM.includes(ticker)) window.loadLinks(turn, false);
+}
+
 syncSub();
 loadMarket();
 draw();
