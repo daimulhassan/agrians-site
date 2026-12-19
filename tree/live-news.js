@@ -1,6 +1,6 @@
 /* live-news.js - real-time news for /tree
-   1) Alpaca (Benzinga) news via the agrians-news Cloudflare relay: headlines within seconds.
-      The Alpaca keys live only in Cloudflare as encrypted Secrets; this page never sees them.
+   1) Alpaca (Benzinga) news via the shared hub (tree/hub.js) and the agrians-news Cloudflare relay.
+      One connection is shared with the terminal page; the Alpaca keys live only in Cloudflare.
    2) Finnhub company-news backup every 60s (was 10 min) */
 (() => {
 "use strict";
@@ -11,23 +11,29 @@ window.__liveNewsBoot = true;
 const boot = setInterval(() => {
   try {
     if (typeof drawNews === "function" && typeof store === "object" && typeof KEY === "function" && document.getElementById("news")) {
-      clearInterval(boot); init();
+      clearInterval(boot); loadFeed(init);
     }
   } catch {}
 }, 300);
 
+function loadFeed(cb) {
+  if (window.AgFeed) { cb(); return; }
+  const s = document.createElement("script");
+  s.src = "/tree/feed.js?v=1";
+  s.onload = cb;
+  s.onerror = () => { const b = document.getElementById("lnText"); if (b) b.textContent = "Live news: could not load feed.js"; };
+  document.head.appendChild(s);
+}
+
 function init() {
-const RELAY = "wss://agrians-news.agrians-enterprises.workers.dev/";
 const list = document.getElementById("news");
 const card = list && list.closest(".card");
 if (!card) return;
 
-// Old versions saved Alpaca keys in this browser; remove them.
 try { localStorage.removeItem("alpacaKey"); localStorage.removeItem("alpacaSecret"); } catch {}
 
 const live = new Map();
-let sock = null, authed = false, subbed = null, fails = 0, retryT = null, stopped = false;
-let lastAt = null, unseen = 0, state = "off", note = "", limitHits = 0;
+let lastAt = null, unseen = 0, subbed = null;
 const baseTitle = document.title;
 
 const css = document.createElement("style");
@@ -40,22 +46,20 @@ document.head.appendChild(css);
 
 const bar = document.createElement("div");
 bar.id = "liveNewsBar";
-bar.innerHTML = '<span class="dot" id="lnDot"></span><span id="lnText"></span><button type="button" id="lnBtn">Retry</button>';
+bar.innerHTML = '<span class="dot" id="lnDot"></span><span id="lnText"></span><button type="button" id="lnBtn">Retry</button><a href="/tree/terminal/" target="_blank" rel="noopener" style="margin-left:auto">Open terminal</a>';
 (card.querySelector("h2") || list).insertAdjacentElement("afterend", bar);
 
 const el = id => document.getElementById(id);
 const hhmmss = d => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" });
-
-function show(s, msg) {
-  if (s) state = s;
-  if (msg !== undefined) note = msg;
+let state = "wait", note = "connecting...";
+function show() {
   el("lnDot").className = "dot " + ({ on: "on", wait: "wait", bad: "bad" }[state] || "");
   let t = "Live news: " + note;
   if (state === "on" && lastAt) t += " | last live headline " + hhmmss(lastAt);
   el("lnText").textContent = t;
-  el("lnBtn").style.display = stopped ? "inline-block" : "none";
+  el("lnBtn").style.display = state === "bad" ? "inline-block" : "none";
 }
-el("lnBtn").onclick = () => { stopped = false; fails = 0; reconnect(0); };
+el("lnBtn").onclick = () => AgFeed.retry("news");
 
 const baseDraw = drawNews;
 window.drawNews = function () {
@@ -85,78 +89,38 @@ function toItem(n) {
 function onNews(n) {
   const item = toItem(n);
   if (!item.headline) return;
-  const syms = Array.isArray(n.symbols) && n.symbols.length ? n.symbols : [subbed];
-  for (const s of syms) {
-    if (!s) continue;
-    const arr = live.get(s) || [];
-    if (arr.some(x => x.headline === item.headline)) continue;
-    arr.push(item);
-    if (arr.length > 50) arr.shift();
-    live.set(s, arr);
-  }
-  if (syms.includes(ticker)) {
-    lastAt = new Date();
-    if (document.hidden) { unseen++; document.title = "(" + unseen + ") " + baseTitle; }
-    drawNews();
-    show();
-  }
+  const syms = Array.isArray(n.symbols) ? n.symbols : [];
+  if (!syms.includes(ticker)) return;
+  const arr = live.get(ticker) || [];
+  if (arr.some(x => x.headline === item.headline)) return;
+  arr.push(item);
+  if (arr.length > 50) arr.shift();
+  live.set(ticker, arr);
+  lastAt = new Date();
+  if (document.hidden) { unseen++; document.title = "(" + unseen + ") " + baseTitle; }
+  drawNews();
+  show();
 }
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && unseen) { unseen = 0; document.title = baseTitle; }
 });
 
-function send(o) { try { sock && sock.readyState === 1 && sock.send(JSON.stringify(o)); } catch {} }
+AgFeed.on(m => {
+  if (m.type === "status" && m.feed === "news") {
+    state = m.status === "on" ? "on" : m.status === "bad" ? "bad" : "wait";
+    note = m.status === "on" ? "connected (" + (subbed || ticker) + ")" : (m.note || "");
+    show();
+  } else if (m.type === "data" && m.feed === "news") {
+    for (const x of m.data) if (x.T === "n") onNews(x);
+  }
+});
 
 function syncSub() {
-  if (!authed || !ticker || ticker === subbed) return;
-  if (subbed) send({ action: "unsubscribe", news: [subbed] });
-  send({ action: "subscribe", news: [ticker] });
+  if (!ticker || ticker === subbed) return;
   subbed = ticker;
-  show("on", "connected (" + ticker + ")");
-}
-
-function closeSock() {
-  clearTimeout(retryT);
-  authed = false; subbed = null;
-  if (sock) { sock.onclose = null; try { sock.close(); } catch {} sock = null; }
-}
-
-function reconnect(ms) {
-  closeSock();
-  if (stopped) return;
-  const wait = ms === undefined ? Math.min(30000, 1000 * 2 ** fails) : ms;
-  if (wait) show("wait", "disconnected, retrying in " + Math.round(wait / 1000) + "s");
-  retryT = setTimeout(connect, wait);
-}
-
-function stop(msg) { stopped = true; closeSock(); show("bad", msg); }
-
-function connect() {
-  if (stopped) return;
-  show("wait", "connecting...");
-  try { sock = new WebSocket(RELAY); } catch { fails++; reconnect(); return; }
-  sock.onmessage = m => {
-    let msgs; try { msgs = JSON.parse(m.data); } catch { return; }
-    if (!Array.isArray(msgs)) msgs = [msgs];
-    for (const x of msgs) {
-      if (x.T === "success" && x.msg === "authenticated") { authed = true; fails = 0; limitHits = 0; syncSub(); }
-      else if (x.T === "n") onNews(x);
-      else if (x.T === "error") {
-        const c = x.code;
-        if (c === "relay") stop(x.msg || "relay error");
-        else if (c === 402 || c === 401) stop("Alpaca rejected the keys saved in Cloudflare");
-        else if (c === 409) stop("this Alpaca plan has no news stream access");
-        else if (c === 406) {
-          if (++limitHits <= 4) { closeSock(); show("wait", "previous connection still closing, retrying in 5s"); retryT = setTimeout(connect, 5000); }
-          else stop("already open in another tab or device (free plan allows 1 connection)");
-        }
-        else show("bad", "error " + c + ": " + (x.msg || ""));
-      }
-    }
-  };
-  sock.onclose = () => { authed = false; subbed = null; if (!stopped) { fails++; reconnect(); } };
-  sock.onerror = () => {};
+  AgFeed.subscribe("news", { news: [ticker] });
+  if (state === "on") { note = "connected (" + ticker + ")"; show(); }
 }
 
 async function backup() {
@@ -178,8 +142,9 @@ async function backup() {
   } catch {}
 }
 
+show();
+syncSub();
 setInterval(syncSub, 1000);
 setInterval(backup, 60000);
-connect();
 }
 })();
