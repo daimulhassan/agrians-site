@@ -27,7 +27,7 @@ try { localStorage.removeItem("alpacaKey"); localStorage.removeItem("alpacaSecre
 
 const live = new Map();
 let sock = null, authed = false, subbed = null, fails = 0, retryT = null, stopped = false;
-let lastAt = null, unseen = 0, state = "off", note = "";
+let lastAt = null, unseen = 0, state = "off", note = "", limitHits = 0;
 const baseTitle = document.title;
 
 const css = document.createElement("style");
@@ -140,14 +140,17 @@ function connect() {
     let msgs; try { msgs = JSON.parse(m.data); } catch { return; }
     if (!Array.isArray(msgs)) msgs = [msgs];
     for (const x of msgs) {
-      if (x.T === "success" && x.msg === "authenticated") { authed = true; fails = 0; syncSub(); }
+      if (x.T === "success" && x.msg === "authenticated") { authed = true; fails = 0; limitHits = 0; syncSub(); }
       else if (x.T === "n") onNews(x);
       else if (x.T === "error") {
         const c = x.code;
         if (c === "relay") stop(x.msg || "relay error");
         else if (c === 402 || c === 401) stop("Alpaca rejected the keys saved in Cloudflare");
         else if (c === 409) stop("this Alpaca plan has no news stream access");
-        else if (c === 406) stop("already open in another tab or device (free plan allows 1 connection)");
+        else if (c === 406) {
+          if (++limitHits <= 4) { closeSock(); show("wait", "previous connection still closing, retrying in 5s"); retryT = setTimeout(connect, 5000); }
+          else stop("already open in another tab or device (free plan allows 1 connection)");
+        }
         else show("bad", "error " + c + ": " + (x.msg || ""));
       }
     }
