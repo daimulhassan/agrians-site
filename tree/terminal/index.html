@@ -466,7 +466,7 @@ function addNews(m, recv, live) {
   const n = { id, headline: m.headline || "", summary: m.summary || "", url: m.url || "", source: m.source || "", author: m.author || "", syms, created, updated, recv, live, isNew: live, isUpdate: false, before: {} };
   Object.assign(n, tagNews(n.headline + ". " + n.summary));
   for (const s of syms) {
-    if (SYMS.has(s) && SYMS.get(s).last != null) n.before[s] = { px: S(s).last, vol: S(s).vol, t: recv };
+    if (live && SYMS.has(s) && SYMS.get(s).last != null) n.before[s] = { px: S(s).last, vol: S(s).vol, t: recv };
     if (!lastNewsBySym[s] || created > lastNewsBySym[s]) lastNewsBySym[s] = created;
   }
   NEWS_BY_ID.set(id, n);
@@ -501,7 +501,7 @@ function drawNews() {
     const tags = n.tags.map(t => '<span class="tag ' + t.dir + '" title="matched: ' + esc(t.ev) + '">' + esc(t.label) + "</span>").join("") + (n.unconfirmed ? '<span class="tag unc">unconfirmed wording</span>' : "") + (n.isUpdate ? '<span class="tag upd">UPDATED</span>' : "");
     const react = Object.entries(n.before).slice(0, 3).map(([s, b]) => { const x = S(s); const ch = x.last && b.px ? (x.last / b.px - 1) * 100 : null; return s + " @news " + fmt(b.px, 4) + " → " + fmt(x.last, 4) + ' <span class="' + (ch > 0 ? "g" : ch < 0 ? "r" : "") + '">' + fmt(ch) + "%</span>, IEX vol since " + fmtK(x.vol - b.vol); }).join(" | ");
     const lat = n.live ? "delivery " + age(n.recv - n.created) : "loaded from history";
-    return '<div class="it' + (n.isNew && n0 - n.recv < 60000 ? " new" : "") + (hit ? " hit" : "") + '"><div class="meta">' + tET(n.created) + " ET published · age " + age(n0 - n.created) + " · " + lat + " · " + esc(n.source) + (hit ? ' · <span class="o">keyword: ' + esc(hit) + "</span>" : "") + '</div><div class="hl">' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener noreferrer">' + esc(n.headline) + "</a>" : esc(n.headline)) + '</div><div class="meta">' + (company || "market-wide") + "</div><div>" + tags + "</div>" + (react ? '<div class="meta">' + react + "</div>" : n.syms.length && !n.syms.some(s => P.wl.includes(s)) ? '<div class="meta">price reaction: not shown (symbol not in watchlist / not streamed)</div>' : "") + "</div>";
+    return '<div class="it' + (n.isNew && n0 - n.recv < 60000 ? " new" : "") + (hit ? " hit" : "") + '"><div class="meta">' + tET(n.created) + " ET published · age " + age(n0 - n.created) + " · " + lat + " · " + esc(n.source) + (hit ? ' · <span class="o">keyword: ' + esc(hit) + "</span>" : "") + '</div><div class="hl">' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener noreferrer">' + esc(n.headline) + "</a>" : esc(n.headline)) + '</div><div class="meta">' + (company || "market-wide") + "</div><div>" + tags + "</div>" + (react ? '<div class="meta">' + react + "</div>" : !n.live && n.syms.length ? '<div class="meta">price reaction: only measured for headlines received live</div>' : n.syms.length && !n.syms.some(s => P.wl.includes(s)) ? '<div class="meta">price reaction: not shown (symbol not in watchlist / not streamed)</div>' : "") + "</div>";
   }).join("") : '<div class="note">No headlines match this view yet.</div>';
 }
 async function backfillNews(start, syms) {
