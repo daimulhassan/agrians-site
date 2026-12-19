@@ -296,7 +296,7 @@ function addSymbol(sym) {
   sym = (sym || "").trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9.]{0,9}$/.test(sym) || P.wl.includes(sym)) return;
   if (P.wl.length >= 30) { flash("Free Alpaca plan limit: 30 streamed symbols. Remove one first."); return; }
-  P.wl.push(sym); save(); subscribeAll(); loadSnapshots(); drawWatchlist();
+  P.wl.push(sym); save(); subscribeAll(); loadSnapshots(); backfillNews(null, [sym]); drawWatchlist();
 }
 $("addBtn").onclick = () => { addSymbol($("addSym").value); $("addSym").value = ""; };
 $("addSym").addEventListener("keydown", e => { if (e.key === "Enter") $("addBtn").click(); });
@@ -504,9 +504,10 @@ function drawNews() {
     return '<div class="it' + (n.isNew && n0 - n.recv < 60000 ? " new" : "") + (hit ? " hit" : "") + '"><div class="meta">' + tET(n.created) + " ET published · age " + age(n0 - n.created) + " · " + lat + " · " + esc(n.source) + (hit ? ' · <span class="o">keyword: ' + esc(hit) + "</span>" : "") + '</div><div class="hl">' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener noreferrer">' + esc(n.headline) + "</a>" : esc(n.headline)) + '</div><div class="meta">' + (company || "market-wide") + "</div><div>" + tags + "</div>" + (react ? '<div class="meta">' + react + "</div>" : n.syms.length && !n.syms.some(s => P.wl.includes(s)) ? '<div class="meta">price reaction: not shown (symbol not in watchlist / not streamed)</div>' : "") + "</div>";
   }).join("") : '<div class="note">No headlines match this view yet.</div>';
 }
-async function backfillNews(start) {
+async function backfillNews(start, syms) {
   try {
     let q = "news?limit=50&sort=desc";
+    if (syms && syms.length) q += "&symbols=" + syms.slice(0, 30).join(",");
     if (start) q += "&start=" + encodeURIComponent(new Date(start - 1000).toISOString());
     const j = await rest(q);
     for (const m of (j.news || []).reverse()) addNews(m, now(), false);
@@ -620,6 +621,7 @@ toggles();
   await loadSnapshots();
   tapeQueue = S(P.sel).trades.slice(-150);
   backfillNews(null);
+  backfillNews(null, P.wl);
   drawWatchlist(); drawSelected(); drawPressure(); drawHealth();
 })();
 window.__term = { SYMS, NEWS, health, P, classify, tagNews, windowStats };
