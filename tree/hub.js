@@ -1,15 +1,14 @@
 /* hub.js - one relay connection per feed, shared by every agrians.com tab.
    Runs as a SharedWorker; if the browser lacks SharedWorker it runs in-page (feed.js handles that).
-   Feeds: news (Benzinga via Alpaca) and iex (IEX trades/quotes/bars/statuses via Alpaca). */
+   Feed: news (Benzinga via Alpaca). */
 (function (G) {
 "use strict";
 if (G.__hubAttach) return;
 const RELAY = "wss://agrians-news.agrians-enterprises.workers.dev";
 const FEEDS = {
-  news: { path: "/", channels: ["news"] },
-  iex: { path: "/iex", channels: ["trades", "quotes", "bars", "updatedBars", "dailyBars", "statuses", "lulds"] }
+  news: { path: "/", channels: ["news"] }
 };
-const CH_OF = { t: "trades", c: "trades", x: "trades", q: "quotes", b: "bars", u: "updatedBars", d: "dailyBars", s: "statuses", l: "lulds" };
+const CH_OF = {};
 const LIMIT = 30;
 const ports = new Map();
 const st = {};
