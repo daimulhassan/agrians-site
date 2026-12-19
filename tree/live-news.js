@@ -4,11 +4,24 @@
    Keys are typed on the page and kept only in this browser (localStorage). */
 (() => {
 "use strict";
+if (window.__liveNewsBoot) return;
+window.__liveNewsBoot = true;
+// The /tree page is a locked shell: the dashboard is decrypted and written in later.
+// Wait until it exists, then start.
+const boot = setInterval(() => {
+  try {
+    if (typeof drawNews === "function" && typeof store === "object" && typeof KEY === "function" && document.getElementById("news")) {
+      clearInterval(boot); init();
+    }
+  } catch {}
+}, 300);
+
+function init() {
 const WS_URL = "wss://stream.data.alpaca.markets/v1beta1/news";
 const K_ID = "alpacaKey", K_SEC = "alpacaSecret";
 const list = document.getElementById("news");
 const card = list && list.closest(".card");
-if (!card || typeof drawNews !== "function") return;
+if (!card) return;
 
 const live = new Map();
 let sock = null, authed = false, subbed = null, fails = 0, retryT = null, stopped = false;
@@ -186,4 +199,5 @@ setInterval(syncSub, 1000);
 setInterval(backup, 60000);
 show("off", "add your Alpaca keys for news within seconds");
 if (hasKeys()) connect();
+}
 })();
