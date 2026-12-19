@@ -245,6 +245,9 @@ if (typeof baseLinks === "function" && typeof quick === "function") {
   if (URANIUM.includes(ticker)) window.loadLinks(turn, false);
 }
 
+// IPO radar lives in its own file (tree/ipo.js)
+if (!window.__ipoBoot) { const ip = document.createElement("script"); ip.src = "/tree/ipo.js?v=1"; document.head.appendChild(ip); }
+
 syncSub();
 loadMarket();
 draw();
