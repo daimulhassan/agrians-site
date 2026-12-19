@@ -66,8 +66,12 @@ function show(s, msg) {
 el("lnBtn").onclick = () => { form.style.display = form.style.display === "flex" ? "none" : "flex"; };
 form.onsubmit = e => {
   e.preventDefault();
-  const id = el("lnId").value.trim(), sec = el("lnSec").value.trim();
+  let id = el("lnId").value.replace(/\s+/g, ""), sec = el("lnSec").value.replace(/\s+/g, "");
   if (!id || !sec) return;
+  const isId = s => /^[PA]K[A-Z0-9]{10,}$/.test(s);
+  if (isId(sec) && !isId(id)) { const t = id; id = sec; sec = t; }
+  if (!isId(id)) { show("bad", "Key ID looks wrong - copy the Key that starts with PK from Alpaca's API Keys box"); return; }
+  if (isId(sec) || sec.length < 30) { show("bad", "Secret looks wrong - it is the long one (40+ characters) shown once after Regenerate"); return; }
   store.set(K_ID, id); store.set(K_SEC, sec);
   el("lnId").value = el("lnSec").value = "";
   form.style.display = "none";
