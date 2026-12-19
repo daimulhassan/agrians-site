@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Terminal</title>
+<style>
+:root{--bg:#0b0e13;--p:#121720;--p2:#171d28;--b:#242c3a;--t:#d6dde8;--m:#7d889b;--g:#22c55e;--r:#ef4444;--y:#eab308;--a:#60a5fa;--o:#f97316}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--t);font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+a{color:var(--a);text-decoration:none}a:hover{text-decoration:underline}
+button,input,select{font:inherit;color:var(--t);background:var(--p2);border:1px solid var(--b);border-radius:3px;padding:2px 6px}
+button{cursor:pointer}button.on{background:#1d3a28;border-color:var(--g)}
+#health{display:flex;flex-wrap:wrap;gap:4px 14px;padding:5px 8px;background:var(--p);border-bottom:1px solid var(--b);align-items:center}
+#health .k{color:var(--m)}#health b{font-weight:600}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:4px;vertical-align:middle}
+.dot.on{background:var(--g)}.dot.wait{background:var(--y)}.dot.bad{background:var(--r)}
+#banner{padding:4px 8px;background:#3a2a07;color:#fcd34d;display:none;border-bottom:1px solid var(--b)}
+#grid{display:grid;grid-template-columns:300px minmax(420px,1fr) minmax(420px,1.15fr);grid-template-rows:auto 1fr;gap:6px;padding:6px;height:calc(100% - 60px)}
+.panel{background:var(--p);border:1px solid var(--b);border-radius:4px;display:flex;flex-direction:column;min-height:0;overflow:hidden;resize:both}
+.panel h3{margin:0;padding:4px 8px;font-size:11px;letter-spacing:.06em;color:var(--m);text-transform:uppercase;border-bottom:1px solid var(--b);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.panel h3 .sp{flex:1}
+.body{overflow:auto;min-height:0;flex:1}
+table{border-collapse:collapse;width:100%}
+th,td{padding:2px 6px;text-align:right;white-space:nowrap;border-bottom:1px solid #1b2230}
+th{position:sticky;top:0;background:var(--p2);color:var(--m);font-weight:500;cursor:pointer;user-select:none}
+td:first-child,th:first-child{text-align:left}
+tr.sel td{background:#1a2a44}
+#wl tbody tr{cursor:pointer}
+.g{color:var(--g)}.r{color:var(--r)}.y{color:var(--y)}.m{color:var(--m)}.o{color:var(--o)}
+.tag{display:inline-block;padding:0 4px;border-radius:3px;margin:1px 2px 1px 0;font-size:10.5px;border:1px solid var(--b)}
+.tag.bull{color:var(--g);border-color:#1f6b3a}.tag.bear{color:var(--r);border-color:#7a2626}.tag.neu{color:var(--m)}.tag.unc{color:var(--y);border-color:#6b5a12}.tag.upd{color:var(--o);border-color:#7c3f12}
+#left{grid-row:1/3;grid-column:1}
+#mid1{grid-column:2;grid-row:1}
+#mid2{grid-column:2;grid-row:2}
+#news{grid-column:3;grid-row:1/3}
+.kv{display:grid;grid-template-columns:repeat(4,auto 1fr);gap:2px 8px;padding:6px 8px}
+.kv span:nth-child(odd){color:var(--m)}
+.meter{display:flex;height:9px;width:120px;background:#2a2f3a;border-radius:2px;overflow:hidden}
+.meter i{display:block;height:100%}.meter .b{background:var(--g)}.meter .s{background:var(--r)}
+.stale{outline:2px solid var(--r);outline-offset:-2px}
+.note{color:var(--m);padding:4px 8px;font-size:11px}
+#newsList .it{padding:5px 8px;border-bottom:1px solid #1b2230}
+#newsList .it.new{background:#13251a}
+#newsList .it.hit{border-left:3px solid var(--o)}
+#newsList .meta{color:var(--m);font-size:11px}
+#newsList .hl{font-size:12.5px;margin:2px 0}
+#tape td{font-size:11.5px}
+#tape tr.B td{color:var(--g)}#tape tr.S td{color:var(--r)}#tape tr.X td{text-decoration:line-through;color:#555}
+#tape tr.big td{font-weight:700}
+#hist{display:none;padding:6px 8px;border-bottom:1px solid var(--b);gap:6px;flex-wrap:wrap}
+kbd{background:var(--p2);border:1px solid var(--b);border-radius:3px;padding:0 4px;font-size:10px}
+</style>
+</head>
+<body>
+<div id="health"></div>
+<div id="banner"></div>
+<div id="grid">
+  <section class="panel" id="left">
+    <h3>Watchlist <span class="sp"></span><span id="wlCount" class="m"></span></h3>
+    <div style="padding:4px 8px;display:flex;gap:4px"><input id="addSym" placeholder="Add symbol (/)" style="flex:1" maxlength="10"><button id="addBtn">Add</button></div>
+    <div class="body"><table id="wl"><thead><tr><th data-k="sym">Sym</th><th data-k="last">Last</th><th data-k="chg">Chg%</th><th data-k="vol">IEX vol</th><th data-k="age">Age</th></tr></thead><tbody></tbody></table></div>
+    <div class="note">Click a row to select. <kbd>↑</kbd><kbd>↓</kbd> move, <kbd>Del</kbd> remove selected, <kbd>m</kbd> mute. IEX = one exchange (~4-5% of US volume), not consolidated.</div>
+  </section>
+  <section class="panel" id="mid1">
+    <h3><span id="selName">-</span><span class="sp"></span><span id="selStatus"></span></h3>
+    <div class="kv" id="bidask"></div>
+    <h3>Buy / sell pressure <span class="m" style="text-transform:none">estimated from IEX prints classified against IEX quotes</span></h3>
+    <div class="body"><table id="press"><thead><tr><th>Window</th><th>Trades</th><th>Buy vol</th><th>Sell vol</th><th>Unknown</th><th>Buy/Sell</th><th>Coverage</th><th>Delta</th><th>$ Delta</th><th>Avg size</th></tr></thead><tbody></tbody></table>
+    <div class="note" id="pressNote"></div></div>
+  </section>
+  <section class="panel" id="mid2">
+    <h3>Time &amp; sales (IEX) <span class="sp"></span><label class="m" style="text-transform:none">Big ≥ $<input id="bigUsd" type="number" min="1000" step="1000" style="width:80px"></label></h3>
+    <div class="body"><table id="tape"><thead><tr><th>Time (ET)</th><th>Price</th><th>Size</th><th>$ Value</th><th>Side</th><th>Bid</th><th>Ask</th><th>Spread</th><th>Cond</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <section class="panel" id="news">
+    <h3>News <span class="sp"></span>
+      <select id="scope"><option value="all">All market</option><option value="watch">Watchlist</option><option value="kw">Keyword matches</option></select>
+      <button id="sndBtn" title="Sound alerts">Sound</button><button id="ntfBtn" title="Desktop notifications">Desktop</button><button id="mktBtn" title="Alert on all market news, not just watchlist/keywords">Alert all</button><button id="histBtn">History</button>
+    </h3>
+    <div style="padding:4px 8px;display:flex;gap:4px"><input id="kw" placeholder="Keywords, comma separated (e.g. uranium, rare earth, offering)" style="flex:1"></div>
+    <div id="hist"><input id="hSym" placeholder="Symbols e.g. UUUU,CCJ" style="width:150px"><input id="hKw" placeholder="Keyword (optional)" style="width:150px"><input id="hFrom" type="date"><input id="hTo" type="date"><button id="hGo">Search</button><button id="hClose">Back to live</button><span id="hNote" class="m"></span></div>
+    <div class="body" id="newsList"></div>
+  </section>
+</div>
+<script src="/tree/feed.js?v=1"></script>
+<script>
+(() => {
+"use strict";
+const R = "https://agrians-news.agrians-enterprises.workers.dev";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const DEFAULT_WL = ["UUUU", "CCJ", "UEC", "DNN", "URA", "URNM", "NXE", "LEU", "MP", "SMR", "OKLO", "SPY", "QQQ", "IWM"];
+const HEAVY_QUOTES = new Set(["SPY", "QQQ", "IWM"]);
+const WINDOWS = [1, 5, 10, 15, 30, 60, 180, 300, 900];
+const EXCL_COND = new Set(["Z", "U", "4", "W", "C", "N", "R", "P", "G", "H", "B", "M", "Q", "O", "6", "7", "9"]);
+const QUOTE_STALE_MS = 2000, MIN_CLASSIFIED = 10, MIN_COVERAGE = 0.6;
+
+// ---------- preferences ----------
+const P = (() => { try { return JSON.parse(localStorage.getItem("term.prefs")) || {}; } catch { return {}; } })();
+P.wl = Array.isArray(P.wl) && P.wl.length ? P.wl.slice(0, 30) : DEFAULT_WL.slice();
+P.sel = P.wl.includes(P.sel) ? P.sel : P.wl[0];
+P.kw = P.kw || ""; P.scope = P.scope || "all"; P.snd = P.snd !== false; P.ntf = !!P.ntf; P.mkt = !!P.mkt; P.big = P.big || 25000; P.sort = P.sort || null;
+const save = () => { try { localStorage.setItem("term.prefs", JSON.stringify(P)); } catch {} };
+
+// ---------- clock ----------
+let offset = 0; // server - local, ms
+async function syncClock() {
+  try { const t0 = Date.now(); const j = await (await fetch(R + "/time")).json(); const t1 = Date.now(); offset = j.t - (t0 + t1) / 2; } catch {}
+}
+const now = () => Date.now() + offset;
+const ts = s => { if (!s) return NaN; return Date.parse(String(s).replace(/(\.\d{3})\d+/, "$1")); };
+const etFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const etParts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+const tET = ms => { const d = new Date(ms); return etFmt.format(d) + "." + String(d.getMilliseconds()).padStart(3, "0"); };
+function session() {
+  const p = Object.fromEntries(etParts.formatToParts(new Date(now())).map(x => [x.type, x.value]));
+  if (p.weekday === "Sat" || p.weekday === "Sun") return "closed";
+  const m = (+p.hour % 24) * 60 + +p.minute;
+  if (m >= 570 && m < 960) return "regular";
+  if (m >= 240 && m < 570) return "pre";
+  if (m >= 960 && m < 1200) return "post";
+  return "closed";
+}
+const fmt = (v, d = 2) => v == null || !isFinite(v) ? "-" : (+v).toFixed(d);
+const fmtInt = v => v == null || !isFinite(v) ? "-" : Math.round(v).toLocaleString("en-US");
+const fmtK = v => { if (v == null || !isFinite(v)) return "-"; const a = Math.abs(v); return a >= 1e6 ? (v / 1e6).toFixed(2) + "M" : a >= 1e3 ? (v / 1e3).toFixed(1) + "K" : Math.round(v).toString(); };
+const age = ms => { if (!isFinite(ms)) return "-"; const s = ms / 1000; return s < 60 ? s.toFixed(s < 10 ? 1 : 0) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h"; };
+
+// ---------- REST through the relay ----------
+let restCalls = [];
+async function rest(path) {
+  restCalls.push(Date.now());
+  const r = await fetch(R + "/rest/" + path);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+// ---------- per-symbol state ----------
+const SYMS = new Map();
+function S(sym) {
+  let s = SYMS.get(sym);
+  if (!s) {
+    s = { sym, name: "", last: null, lastT: 0, prevClose: null, vol: 0, pv: 0, hi: null, lo: null, quotes: [], q: null, trades: [], byId: new Map(), lastPx: null, lastDir: 0, status: null, luld: null, cvd: 0, cvdSince: Date.now() };
+    SYMS.set(sym, s);
+  }
+  return s;
+}
+const names = (() => { try { return JSON.parse(localStorage.getItem("term.names")) || {}; } catch { return {}; } })();
+async function nameOf(sym) {
+  if (names[sym]) return names[sym];
+  try { const a = await rest("asset?symbol=" + encodeURIComponent(sym)); if (a && a.name) { names[sym] = a.name; try { localStorage.setItem("term.names", JSON.stringify(names)); } catch {} return a.name; } } catch {}
+  return "";
+}
+async function loadSnapshots() {
+  try {
+    const j = await rest("snapshots?symbols=" + P.wl.join(","));
+    for (const sym of P.wl) {
+      const x = j[sym]; if (!x) continue;
+      const s = S(sym);
+      if (x.prevDailyBar) s.prevClose = x.prevDailyBar.c;
+      if (x.dailyBar) { s.vol = Math.max(s.vol, x.dailyBar.v || 0); s.pv = (x.dailyBar.vw || 0) * (x.dailyBar.v || 0); s.hi = x.dailyBar.h; s.lo = x.dailyBar.l; }
+      if (x.latestTrade && !s.lastT) { s.last = x.latestTrade.p; s.lastT = ts(x.latestTrade.t); }
+      if (x.latestQuote && !s.q) { const q = x.latestQuote; s.q = { bp: q.bp, ap: q.ap, bs: q.bs, as: q.as, t: ts(q.t) }; }
+    }
+  } catch (e) { health.snapErr = e.message; }
+  for (const sym of P.wl) if (!S(sym).name) nameOf(sym).then(n => { S(sym).name = n; });
+}
+
+// ---------- trade classification ----------
+function quoteAt(s, t) {
+  for (let i = s.quotes.length - 1; i >= 0; i--) if (s.quotes[i].t <= t) return s.quotes[i];
+  return null;
+}
+function classify(s, tr) {
+  if (tr.c && tr.c.some(c => EXCL_COND.has(c))) return { side: "U", why: "condition" };
+  const q = quoteAt(s, tr.t);
+  let side = "U", why = "no quote";
+  if (q && tr.t - q.t <= QUOTE_STALE_MS && q.bp > 0 && q.ap > 0) {
+    if (q.bp >= q.ap) why = "locked/crossed";
+    else if (tr.p >= q.ap) { side = "B"; why = "at/above ask"; }
+    else if (tr.p <= q.bp) { side = "S"; why = "at/below bid"; }
+    else why = "inside";
+  } else if (q) why = "stale quote";
+  if (side === "U" && why === "inside") {
+    if (s.lastPx != null && tr.p > s.lastPx) { side = "B"; why = "tick up"; }
+    else if (s.lastPx != null && tr.p < s.lastPx) { side = "S"; why = "tick down"; }
+    else if (s.lastDir) { side = s.lastDir > 0 ? "B" : "S"; why = "zero tick"; }
+  }
+  return { side, why, q };
+}
+
+// ---------- feed handling ----------
+const health = { iex: {}, news: {}, lat: [], proc: [], lastTrade: 0, lastQuote: 0, lastNews: 0, newsRecv: 0, snapErr: "" };
+let tapeQueue = [];
+const tsTrim = 15 * 60 * 1000 + 5000;
+
+function onTrade(m, recv) {
+  const s = S(m.S);
+  const t = ts(m.t);
+  const tr = { id: m.i, t, p: m.p, sz: m.s, c: m.c || [], x: m.x, dead: false };
+  const cl = classify(s, tr);
+  tr.side = cl.side; tr.why = cl.why; tr.bp = cl.q ? cl.q.bp : null; tr.ap = cl.q ? cl.q.ap : null;
+  if (s.lastPx != null && tr.p !== s.lastPx) s.lastDir = tr.p > s.lastPx ? 1 : -1;
+  s.lastPx = tr.p;
+  s.trades.push(tr); s.byId.set(tr.id, tr);
+  const cut = t - tsTrim;
+  while (s.trades.length && s.trades[0].t < cut) { s.byId.delete(s.trades[0].id); s.trades.shift(); }
+  if (s.trades.length > 40000) { const d = s.trades.splice(0, s.trades.length - 40000); for (const x of d) s.byId.delete(x.id); }
+  if (t >= s.lastT) { s.last = tr.p; s.lastT = t; }
+  s.vol += tr.sz; s.pv += tr.sz * tr.p;
+  if (s.hi == null || tr.p > s.hi) s.hi = tr.p;
+  if (s.lo == null || tr.p < s.lo) s.lo = tr.p;
+  if (tr.side === "B") s.cvd += tr.sz; else if (tr.side === "S") s.cvd -= tr.sz;
+  health.lastTrade = recv;
+  const lat = recv - t; if (isFinite(lat) && lat > -5000 && lat < 60000) { health.lat.push(lat); if (health.lat.length > 500) health.lat.shift(); }
+  if (m.S === P.sel) tapeQueue.push(tr);
+}
+function onQuote(m, recv) {
+  const s = S(m.S);
+  const q = { bp: m.bp, ap: m.ap, bs: m.bs, as: m.as, t: ts(m.t), r: recv };
+  s.quotes.push(q); s.q = q;
+  const cut = q.t - 65000;
+  while (s.quotes.length > 50 && s.quotes[0].t < cut) s.quotes.shift();
+  if (s.quotes.length > 6000) s.quotes.splice(0, s.quotes.length - 6000);
+  health.lastQuote = recv;
+}
+function onCancel(m) {
+  const s = S(m.S), tr = s.byId.get(m.i);
+  if (tr && !tr.dead) { tr.dead = true; if (tr.side === "B") s.cvd -= tr.sz; else if (tr.side === "S") s.cvd += tr.sz; s.vol -= tr.sz; s.pv -= tr.sz * tr.p; if (m.S === P.sel) dirtyTape = true; }
+}
+function onCorrection(m, recv) {
+  onCancel({ S: m.S, i: m.oi });
+  onTrade({ S: m.S, i: m.ci, p: m.cp, s: m.cs, c: m.cc, t: m.t, x: m.x }, recv);
+}
+function onStatus(m) {
+  const s = S(m.S);
+  s.status = { code: m.sc, msg: m.sm, reason: m.rm || m.rc, t: ts(m.t) };
+  const halted = /halt|pause/i.test((m.sm || "") + " " + (m.rm || "")) || m.sc === "H";
+  if (P.wl.includes(m.S)) alertFire("status", m.S + " trading status: " + (m.sm || m.sc) + (m.rm ? " (" + m.rm + ")" : ""), halted ? "bear" : "neu", "");
+}
+
+AgFeed.on(msg => {
+  const t0 = performance.now(), recv = now();
+  if (msg.type === "status") { health[msg.feed] = msg; return; }
+  if (msg.type === "reconnected" && msg.feed === "news") { recoverNews(); return; }
+  if (msg.type !== "data") return;
+  if (msg.feed === "iex") {
+    for (const m of msg.data) {
+      if (m.T === "t") onTrade(m, recv);
+      else if (m.T === "q") onQuote(m, recv);
+      else if (m.T === "x") onCancel(m);
+      else if (m.T === "c") onCorrection(m, recv);
+      else if (m.T === "s") onStatus(m);
+      else if (m.T === "l") S(m.S).luld = { up: m.u, down: m.d, t: ts(m.t) };
+    }
+  } else if (msg.feed === "news") {
+    for (const m of msg.data) if (m.T === "n") addNews(m, recv, true);
+  }
+  health.proc.push(performance.now() - t0); if (health.proc.length > 500) health.proc.shift();
+});
+
+function subscribeAll() {
+  const quotes = P.wl.filter(s => !HEAVY_QUOTES.has(s) || s === P.sel);
+  AgFeed.subscribe("iex", { trades: P.wl, quotes, statuses: P.wl, lulds: P.wl });
+  AgFeed.subscribe("news", { news: ["*"] });
+}
+
+// ---------- watchlist ----------
+let dirtyTape = false;
+function drawWatchlist() {
+  const rows = P.wl.map(sym => {
+    const s = S(sym);
+    const chg = s.prevClose && s.last ? (s.last / s.prevClose - 1) * 100 : null;
+    return { sym, s, last: s.last, chg, vol: s.vol, age: s.lastT ? now() - s.lastT : Infinity };
+  });
+  if (P.sort) { const { k, d } = P.sort; rows.sort((a, b) => { const x = a[k], y = b[k]; return (x > y ? 1 : x < y ? -1 : 0) * d; }); }
+  $("wl").tBodies[0].innerHTML = rows.map(r => {
+    const halted = r.s.status && /halt|pause/i.test((r.s.status.msg || "") + (r.s.status.reason || ""));
+    const nb = lastNewsBySym[r.sym] && now() - lastNewsBySym[r.sym] < 3600e3 ? ' <span class="tag upd" title="news in last hour">N ' + age(now() - lastNewsBySym[r.sym]) + "</span>" : "";
+    return '<tr data-s="' + r.sym + '" class="' + (r.sym === P.sel ? "sel" : "") + '"><td>' + r.sym + (halted ? ' <span class="tag bear">HALT</span>' : "") + nb + "</td><td>" + fmt(r.last, r.last < 2 ? 4 : 2) + '</td><td class="' + (r.chg > 0 ? "g" : r.chg < 0 ? "r" : "") + '">' + fmt(r.chg) + "</td><td>" + fmtK(r.vol) + '</td><td class="m">' + age(r.age) + "</td></tr>";
+  }).join("");
+  $("wlCount").textContent = P.wl.length + "/30 symbols";
+}
+$("wl").tBodies[0].addEventListener("click", e => { const tr = e.target.closest("tr"); if (tr) select(tr.dataset.s); });
+$("wl").tHead.addEventListener("click", e => { const k = e.target.dataset.k; if (!k) return; P.sort = P.sort && P.sort.k === k ? { k, d: -P.sort.d } : { k, d: k === "sym" ? 1 : -1 }; save(); drawWatchlist(); });
+function select(sym) {
+  if (!sym || sym === P.sel) return;
+  P.sel = sym; save(); subscribeAll();
+  $("tape").tBodies[0].innerHTML = ""; tapeQueue = S(sym).trades.slice(-150);
+  drawWatchlist(); drawSelected(); drawPressure();
+  nameOf(sym).then(n => { S(sym).name = n; drawSelected(); });
+}
+function addSymbol(sym) {
+  sym = (sym || "").trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9.]{0,9}$/.test(sym) || P.wl.includes(sym)) return;
+  if (P.wl.length >= 30) { flash("Free Alpaca plan limit: 30 streamed symbols. Remove one first."); return; }
+  P.wl.push(sym); save(); subscribeAll(); loadSnapshots(); drawWatchlist();
+}
+$("addBtn").onclick = () => { addSymbol($("addSym").value); $("addSym").value = ""; };
+$("addSym").addEventListener("keydown", e => { if (e.key === "Enter") $("addBtn").click(); });
+
+// ---------- selected symbol: bid/ask ----------
+function median(a) { if (!a.length) return NaN; const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; }
+function pct(a, p) { if (!a.length) return NaN; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * b.length))]; }
+function drawSelected() {
+  const s = S(P.sel), q = s.q, n = now();
+  $("selName").textContent = P.sel + (s.name ? " - " + s.name : "") + "  |  IEX top-of-book (not NBBO)";
+  const st = s.status ? s.status.msg + (s.status.reason ? " / " + s.status.reason : "") : "";
+  $("selStatus").innerHTML = (st ? '<span class="tag ' + (/halt|pause/i.test(st) ? "bear" : "neu") + '">' + esc(st) + "</span>" : "") + (s.luld ? '<span class="tag neu">LULD ' + fmt(s.luld.down) + "-" + fmt(s.luld.up) + "</span>" : "");
+  if (!q) { $("bidask").innerHTML = '<span>Quote</span><span class="m">' + (HEAVY_QUOTES.has(P.sel) || P.wl.includes(P.sel) ? "waiting for first IEX quote" : "not subscribed") + "</span>"; return; }
+  const spread = q.ap - q.bp, mid = (q.ap + q.bp) / 2, sp = mid > 0 ? spread / mid * 100 : NaN;
+  const imb = q.bs + q.as > 0 ? (q.bs - q.as) / (q.bs + q.as) : NaN;
+  const recent = s.quotes.filter(x => x.t >= q.t - 60000);
+  const qps = s.quotes.filter(x => x.r && x.r >= n - 10000).length / 10;
+  const medSpread = median(recent.map(x => x.ap - x.bp).filter(x => x > 0));
+  const ago = s.quotes.filter(x => x.t <= q.t - 10000).pop();
+  const flags = [];
+  if (spread > 0 && medSpread > 0 && spread > 2 * medSpread) flags.push('<span class="tag bear">spread widening (' + (spread / medSpread).toFixed(1) + "x 60s median)</span>");
+  if (ago) {
+    if (q.bp > ago.bp || (q.bp === ago.bp && q.bs > ago.bs * 1.5)) flags.push('<span class="tag bull">bid strengthening</span>');
+    if (q.ap < ago.ap || (q.ap === ago.ap && q.as < ago.as * 0.67)) flags.push('<span class="tag bull">ask weakening</span>');
+    const depthNow = q.bs + q.as, depthMed = median(recent.map(x => x.bs + x.as));
+    if (depthMed > 0 && depthNow < depthMed * 0.5 && spread > medSpread) flags.push('<span class="tag bear">liquidity thinning</span>');
+  }
+  if (q.bp >= q.ap) flags.push('<span class="tag unc">locked/crossed</span>');
+  const qAge = n - q.t, stale = qAge > 60000;
+  $("mid1").classList.toggle("stale", stale && session() !== "closed");
+  const vwap = s.vol > 0 ? s.pv / s.vol : NaN;
+  $("bidask").innerHTML =
+    "<span>Bid</span><span class='g'>" + fmt(q.bp, 4) + " x " + fmtInt(q.bs) + "</span><span>Ask</span><span class='r'>" + fmt(q.ap, 4) + " x " + fmtInt(q.as) + "</span>" +
+    "<span>Spread</span><span>$" + fmt(spread, 4) + " (" + fmt(sp, 3) + "%)</span><span>Mid</span><span>" + fmt(mid, 4) + "</span>" +
+    "<span>Imbalance</span><span class='" + (imb > 0.2 ? "g" : imb < -0.2 ? "r" : "") + "'>" + fmt(imb, 2) + "</span><span>Quotes/s</span><span>" + fmt(qps, 1) + "</span>" +
+    "<span>Quote age</span><span class='" + (stale ? "r" : "") + "'>" + age(qAge) + (stale ? " NOT LIVE" : "") + "</span><span>Last</span><span>" + fmt(s.last, 4) + " (" + age(n - s.lastT) + ")</span>" +
+    "<span>IEX VWAP</span><span>" + fmt(vwap, 4) + (s.last && vwap ? " (" + fmt((s.last / vwap - 1) * 100) + "%)" : "") + "</span><span>IEX day H/L</span><span>" + fmt(s.hi, 4) + " / " + fmt(s.lo, 4) + "</span>" +
+    "<span>Flags</span><span style='grid-column:span 7'>" + (flags.join(" ") || "<span class='m'>none</span>") + "</span>";
+}
+
+// ---------- pressure meter ----------
+let prevDelta15 = null;
+function windowStats(s, w, end) {
+  const from = end - w * 1000;
+  let n = 0, buy = 0, sell = 0, unk = 0, bd = 0, sd = 0, tot = 0;
+  for (let i = s.trades.length - 1; i >= 0; i--) {
+    const tr = s.trades[i];
+    if (tr.t < from) break;
+    if (tr.dead || tr.t > end) continue;
+    n++; tot += tr.sz;
+    if (tr.side === "B") { buy += tr.sz; bd += tr.sz * tr.p; } else if (tr.side === "S") { sell += tr.sz; sd += tr.sz * tr.p; } else unk += tr.sz;
+  }
+  return { n, buy, sell, unk, tot, delta: buy - sell, ddelta: bd - sd, cov: tot ? (buy + sell) / tot : 0, classified: 0 };
+}
+function drawPressure() {
+  const s = S(P.sel), n = now();
+  const live = s.trades.length && n - s.trades[s.trades.length - 1].t < 15 * 60 * 1000;
+  const end = live ? n : (s.trades.length ? s.trades[s.trades.length - 1].t : n);
+  const rows = WINDOWS.map(w => {
+    const x = windowStats(s, w, end);
+    let cls = 0; for (let i = s.trades.length - 1; i >= 0 && s.trades[i].t >= end - w * 1000; i--) if (!s.trades[i].dead && s.trades[i].side !== "U") cls++;
+    const ok = cls >= MIN_CLASSIFIED && x.cov >= MIN_COVERAGE;
+    const bp = x.buy + x.sell ? x.buy / (x.buy + x.sell) * 100 : 0;
+    const lbl = w < 60 ? w + "s" : w / 60 + "m";
+    if (!x.n) return "<tr><td>" + lbl + '</td><td colspan="9" class="m">no IEX trades in window</td></tr>';
+    return "<tr><td>" + lbl + "</td><td>" + x.n + "</td><td class='g'>" + fmtK(x.buy) + "</td><td class='r'>" + fmtK(x.sell) + "</td><td class='m'>" + fmtK(x.unk) + "</td><td>" +
+      (ok ? "<div class='meter' title='Buy " + bp.toFixed(0) + "% / Sell " + (100 - bp).toFixed(0) + "%'><i class='b' style='width:" + bp + "%'></i><i class='s' style='width:" + (100 - bp) + "%'></i></div>" + bp.toFixed(0) + "/" + (100 - bp).toFixed(0) : "<span class='y'>insufficient data</span>") +
+      "</td><td class='" + (x.cov < MIN_COVERAGE ? "y" : "") + "'>" + (x.cov * 100).toFixed(0) + "%</td><td class='" + (x.delta > 0 ? "g" : x.delta < 0 ? "r" : "") + "'>" + (ok ? fmtK(x.delta) : "-") + "</td><td>" + (ok ? "$" + fmtK(x.ddelta) : "-") + "</td><td>" + fmtInt(x.tot / x.n) + "</td></tr>";
+  });
+  $("press").tBodies[0].innerHTML = rows.join("");
+  const d15 = windowStats(s, 15, end), d15p = windowStats(s, 15, end - 15000), d30 = windowStats(s, 30, end), d30p = windowStats(s, 30, end - 30000);
+  const notes = [];
+  notes.push("CVD since page load (" + new Date(s.cvdSince).toLocaleTimeString() + "): <b class='" + (s.cvd > 0 ? "g" : s.cvd < 0 ? "r" : "") + "'>" + fmtK(s.cvd) + "</b>");
+  if (d15.n >= 5 && d15p.n >= 5) notes.push("acceleration (15s delta vs prior 15s): " + (d15.delta - d15p.delta > 0 ? "<span class='g'>+" : "<span class='r'>") + fmtK(d15.delta - d15p.delta) + "</span>");
+  if (d30.n >= 5 && d30p.n >= 5 && Math.sign(d30.delta) !== Math.sign(d30p.delta) && d30.delta && d30p.delta) notes.push("<span class='o'>pressure reversal: 30s delta flipped " + (d30.delta > 0 ? "to buying" : "to selling") + "</span>");
+  if (!live && s.trades.length) notes.push("<span class='y'>no recent IEX trades: windows show the last activity, NOT live</span>");
+  notes.push("Rules: trade at/above IEX ask = buy, at/below bid = sell, inside spread = tick rule; quote older than 2s, locked/crossed or excluded conditions = unknown. Needs " + MIN_CLASSIFIED + "+ classified trades and " + MIN_COVERAGE * 100 + "% coverage.");
+  $("pressNote").innerHTML = notes.join(" &nbsp;|&nbsp; ");
+}
+
+// ---------- time & sales ----------
+$("bigUsd").value = P.big;
+$("bigUsd").onchange = () => { P.big = Math.max(1000, +$("bigUsd").value || 25000); save(); };
+function tapeRow(tr) {
+  const spread = tr.ap != null && tr.bp != null ? tr.ap - tr.bp : null;
+  const usd = tr.p * tr.sz;
+  return '<tr class="' + (tr.dead ? "X" : tr.side) + (usd >= P.big ? " big" : "") + '" title="' + esc(tr.why) + '"><td>' + tET(tr.t) + "</td><td>" + fmt(tr.p, 4) + "</td><td>" + fmtInt(tr.sz) + "</td><td>" + fmtK(usd) + "</td><td>" + (tr.dead ? "cxl" : tr.side === "U" ? "?" : tr.side) + "</td><td>" + fmt(tr.bp, 4) + "</td><td>" + fmt(tr.ap, 4) + "</td><td>" + fmt(spread, 4) + '</td><td class="m">' + esc((tr.c || []).join(" ")) + "</td></tr>";
+}
+function flushTape() {
+  const tb = $("tape").tBodies[0];
+  if (dirtyTape) { dirtyTape = false; tb.innerHTML = S(P.sel).trades.slice(-150).reverse().map(tapeRow).join(""); tapeQueue = []; return; }
+  if (!tapeQueue.length) return;
+  const q = tapeQueue.slice(-150); tapeQueue = [];
+  tb.insertAdjacentHTML("afterbegin", q.reverse().map(tapeRow).join(""));
+  while (tb.rows.length > 150) tb.deleteRow(-1);
+}
+
+// ---------- news ----------
+const NEWS = [], NEWS_BY_ID = new Map(), lastNewsBySym = {};
+let lastNewsCreated = null, seenHeads = new Map();
+const NEG = /\b(no|not|never|denies|denied|deny|without|won't|will not|does not|did not|rules out|ruled out|fails? to|failed to|unlikely)\b[^.]{0,25}$/i;
+const RUMOR = /\b(reportedly|report(s|ed)? that|rumou?rs?|sources? (say|said)|people familiar|considering|explor(es|ing)|weighs?|weighing|in talks|mulls?|speculat\w*|could|may)\b/i;
+const RULES = [
+  ["bull", "Gov contract/funding", /\b(department of (energy|defense|war)|DOE|DOD|pentagon|army|navy|air force|federal government|government|EXIM)\b[^.]{0,60}\b(contract|award|order|funding|grant|loan|financing)\b/i],
+  ["bull", "Contract award", /\b(award(s|ed)?|wins?|won|secures?|secured|lands?)\b[^.]{0,40}\b(contracts?|orders?|tender)\b/i],
+  ["bull", "Earnings beat", /\b(beats?|tops?|exceeds?|surpass(es)?|ahead of)\b[^.]{0,40}\b(estimates?|expectations|consensus|forecasts?)\b/i],
+  ["bull", "Revenue growth", /\b(revenue|sales)\b[^.]{0,20}\b(rose|rises|grew|grows|increased|increases|jumps?|surges?|soars?|record)\b|\brecord (revenue|sales)\b/i],
+  ["bull", "Guidance raised", /\b(raises?|raised|boosts?|lifts?|ups|increases?)\b[^.]{0,25}\b(guidance|outlook|forecast)\b/i],
+  ["bull", "FDA approval", /\bFDA\b[^.]{0,40}\b(approv\w*|clear\w*|accept\w*)\b/i],
+  ["bull", "Regulatory approval", /\b(receives?|received|grants?|granted|wins?)\b[^.]{0,30}\b(approval|permit|license|licence|authorization|clearance)\b|\b(permit|license|approval)\b[^.]{0,20}\b(granted|approved|issued)\b/i],
+  ["bull", "Acquisition offer", /\b(to be acquired|agrees? to be acquired|takeover (offer|bid)|buyout|offer to acquire|tender offer for)\b/i],
+  ["bull", "Partnership", /\b(strategic partnership|partnership|collaboration|alliance|joint venture|MoU|memorandum of understanding|teams up)\b/i],
+  ["bull", "Buyback", /\b(share )?(buyback|repurchase (program|plan|authorization))\b/i],
+  ["bull", "Discovery", /\b(new discovery|discovers?|discovered|high[- ]grade|drill results|intercepts?)\b/i],
+  ["bull", "Production increase", /\b(increase[sd]?|expand(s|ed)?|ramp(s|ed|ing)? up|boost(s|ed)?|record)\b[^.]{0,20}\b(production|output|capacity)\b/i],
+  ["bull", "Tariff exemption", /\btariff (exemption|relief|exclusion)\b|\bexempt(ed)? from tariffs?\b/i],
+  ["bull", "Analyst upgrade", /\bupgrades?d?\b|\braises? (price )?target\b/i],
+  ["bear", "Public offering", /\b(public offering|proposed offering|underwritten offering|secondary offering|follow-on offering|prices? (\$[\d.]+[mb]? )?(public )?offering|pricing of)\b/i],
+  ["bear", "ATM offering", /\b(at[- ]the[- ]market|ATM) (offering|program|equity|facility)\b/i],
+  ["bear", "Registered direct", /\bregistered direct\b/i],
+  ["bear", "Private placement", /\bprivate placement\b/i],
+  ["bear", "Dilution", /\bdilut\w*/i],
+  ["bear", "Convertible debt", /\bconvertible (senior )?(notes?|debt|debentures|preferred)\b/i],
+  ["bear", "Shelf registration", /\b(shelf registration|S-3|F-3|424B\d?)\b/i],
+  ["bear", "Bankruptcy", /\b(bankruptcy|chapter 11|chapter 7|insolven\w*|receivership)\b/i],
+  ["bear", "Investigation/lawsuit", /\b(investigation|subpoena|probe|SEC charges|class action|securities fraud|lawsuit|wells notice)\b/i],
+  ["bear", "Earnings miss", /\b(miss(es|ed)?|falls? short of|below)\b[^.]{0,40}\b(estimates?|expectations|consensus)\b/i],
+  ["bear", "Guidance cut", /\b(cuts?|lowers?|lowered|reduces?|reduced|slashes?|withdraws?|suspends?)\b[^.]{0,25}\b(guidance|outlook|forecast)\b/i],
+  ["bear", "Contract cancelled", /\b(cancel\w*|terminat\w*)\b[^.]{0,40}\b(contract|agreement|deal|merger)\b/i],
+  ["bear", "Reverse split", /\breverse (stock |share )?split\b/i],
+  ["bear", "Going concern", /\bgoing concern\b/i],
+  ["bear", "Production disruption", /\b(halt(s|ed)?|suspend(s|ed)?|shut(s|down| down)?|disrupt\w*|outage|fire|flood\w*|strike)\b[^.]{0,30}\b(production|operations|mine|mill|plant|facility|output)\b/i],
+  ["bear", "Delisting risk", /\b(delist\w*|non-?compliance|deficiency notice|minimum bid price)\b/i],
+  ["bear", "Analyst downgrade", /\bdowngrades?d?\b|\b(cuts?|lowers?) (price )?target\b/i],
+  ["neu", "Earnings", /\b(earnings|quarterly results|Q[1-4] (results|earnings)|EPS)\b/i],
+  ["neu", "M&A", /\b(acquir\w*|acquisition|merger|merge)\b/i]
+];
+function tagNews(text) {
+  const tags = []; const seen = new Set();
+  for (const [dir, label, re] of RULES) {
+    const m = re.exec(text); if (!m || seen.has(label)) continue;
+    seen.add(label);
+    const before = text.slice(Math.max(0, m.index - 40), m.index);
+    const neg = NEG.test(before);
+    tags.push({ dir: neg ? "neu" : dir, label: (neg ? "negated: " : "") + label, ev: m[0] });
+  }
+  const unconfirmed = RUMOR.test(text);
+  return { tags, unconfirmed };
+}
+function kwList() { return P.kw.split(",").map(x => x.trim().toLowerCase()).filter(Boolean); }
+function kwHit(n) { const k = kwList(); if (!k.length) return null; const t = (n.headline + " " + (n.summary || "")).toLowerCase(); return k.find(w => t.includes(w)) || null; }
+function normHead(h) { return String(h || "").toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim(); }
+
+function addNews(m, recv, live) {
+  const id = m.id;
+  const created = ts(m.created_at), updated = ts(m.updated_at);
+  const old = NEWS_BY_ID.get(id);
+  if (old) {
+    if (updated && updated > old.updated + 1000) { old.updated = updated; old.headline = m.headline; old.summary = m.summary; old.url = m.url || old.url; old.isUpdate = true; old.recv = recv; old.isNew = live; Object.assign(old, tagNews(m.headline + ". " + (m.summary || ""))); NEWS.splice(NEWS.indexOf(old), 1); NEWS.unshift(old); dirtyNews = true; }
+    return;
+  }
+  const nh = normHead(m.headline);
+  const dupe = seenHeads.get(nh);
+  if (dupe && Math.abs(dupe - created) < 10 * 60e3) return;
+  seenHeads.set(nh, created);
+  const syms = Array.isArray(m.symbols) ? m.symbols : [];
+  const n = { id, headline: m.headline || "", summary: m.summary || "", url: m.url || "", source: m.source || "", author: m.author || "", syms, created, updated, recv, live, isNew: live, isUpdate: false, before: {} };
+  Object.assign(n, tagNews(n.headline + ". " + n.summary));
+  for (const s of syms) {
+    if (SYMS.has(s) && SYMS.get(s).last != null) n.before[s] = { px: S(s).last, vol: S(s).vol, t: recv };
+    if (!lastNewsBySym[s] || created > lastNewsBySym[s]) lastNewsBySym[s] = created;
+  }
+  NEWS_BY_ID.set(id, n);
+  let i = 0; while (i < NEWS.length && NEWS[i].created > created) i++;
+  NEWS.splice(i, 0, n);
+  if (NEWS.length > 400) { const x = NEWS.pop(); NEWS_BY_ID.delete(x.id); }
+  if (!lastNewsCreated || created > lastNewsCreated) lastNewsCreated = created;
+  if (live) {
+    health.lastNews = recv; health.newsRecv++;
+    const lat = recv - created; if (isFinite(lat)) { health.newsLat = health.newsLat || []; health.newsLat.push(lat); if (health.newsLat.length > 100) health.newsLat.shift(); }
+    const watch = syms.some(s => P.wl.includes(s)), hit = kwHit(n);
+    if (watch || hit || P.mkt) {
+      const dir = n.tags.some(t => t.dir === "bear") ? "bear" : n.tags.some(t => t.dir === "bull") ? "bull" : "neu";
+      alertFire("news", (syms.slice(0, 3).join(",") || "MKT") + ": " + n.headline, dir, n.url);
+    }
+  }
+  dirtyNews = true;
+}
+let dirtyNews = true;
+function newsVisible(n) {
+  if (P.scope === "watch") return n.syms.some(s => P.wl.includes(s));
+  if (P.scope === "kw") return !!kwHit(n);
+  return true;
+}
+function drawNews() {
+  if (histMode) return;
+  const n0 = now();
+  const list = NEWS.filter(newsVisible).slice(0, 120);
+  $("newsList").innerHTML = list.length ? list.map(n => {
+    const hit = kwHit(n);
+    const company = n.syms.slice(0, 4).map(s => '<b>' + esc(s) + '</b>' + (names[s] ? ' <span class="m">' + esc(names[s]) + '</span>' : "")).join(", ");
+    const tags = n.tags.map(t => '<span class="tag ' + t.dir + '" title="matched: ' + esc(t.ev) + '">' + esc(t.label) + "</span>").join("") + (n.unconfirmed ? '<span class="tag unc">unconfirmed wording</span>' : "") + (n.isUpdate ? '<span class="tag upd">UPDATED</span>' : "");
+    const react = Object.entries(n.before).slice(0, 3).map(([s, b]) => { const x = S(s); const ch = x.last && b.px ? (x.last / b.px - 1) * 100 : null; return s + " @news " + fmt(b.px, 4) + " → " + fmt(x.last, 4) + ' <span class="' + (ch > 0 ? "g" : ch < 0 ? "r" : "") + '">' + fmt(ch) + "%</span>, IEX vol since " + fmtK(x.vol - b.vol); }).join(" | ");
+    const lat = n.live ? "delivery " + age(n.recv - n.created) : "loaded from history";
+    return '<div class="it' + (n.isNew && n0 - n.recv < 60000 ? " new" : "") + (hit ? " hit" : "") + '"><div class="meta">' + tET(n.created) + " ET published · age " + age(n0 - n.created) + " · " + lat + " · " + esc(n.source) + (hit ? ' · <span class="o">keyword: ' + esc(hit) + "</span>" : "") + '</div><div class="hl">' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener noreferrer">' + esc(n.headline) + "</a>" : esc(n.headline)) + '</div><div class="meta">' + (company || "market-wide") + "</div><div>" + tags + "</div>" + (react ? '<div class="meta">' + react + "</div>" : n.syms.length && !n.syms.some(s => P.wl.includes(s)) ? '<div class="meta">price reaction: not shown (symbol not in watchlist / not streamed)</div>' : "") + "</div>";
+  }).join("") : '<div class="note">No headlines match this view yet.</div>';
+}
+async function backfillNews(start) {
+  try {
+    let q = "news?limit=50&sort=desc";
+    if (start) q += "&start=" + encodeURIComponent(new Date(start - 1000).toISOString());
+    const j = await rest(q);
+    for (const m of (j.news || []).reverse()) addNews(m, now(), false);
+    for (const n of NEWS) for (const s of n.syms.slice(0, 2)) if (P.wl.includes(s) && !names[s]) nameOf(s);
+    dirtyNews = true;
+  } catch (e) { flash("News history failed: " + e.message); }
+}
+function recoverNews() { backfillNews(lastNewsCreated || Date.now() - 3600e3); flash("News feed reconnected: missed headlines recovered from history"); }
+
+// news controls
+$("scope").value = P.scope; $("scope").onchange = () => { P.scope = $("scope").value; save(); dirtyNews = true; };
+$("kw").value = P.kw; $("kw").oninput = () => { P.kw = $("kw").value; save(); dirtyNews = true; };
+function toggles() { $("sndBtn").classList.toggle("on", P.snd); $("ntfBtn").classList.toggle("on", P.ntf && window.Notification && Notification.permission === "granted"); $("mktBtn").classList.toggle("on", P.mkt); }
+$("sndBtn").onclick = () => { P.snd = !P.snd; save(); toggles(); if (P.snd) beep("neu"); };
+$("mktBtn").onclick = () => { P.mkt = !P.mkt; save(); toggles(); };
+$("ntfBtn").onclick = async () => {
+  if (!window.Notification) { flash("This browser has no desktop notifications"); return; }
+  if (Notification.permission !== "granted") { const p = await Notification.requestPermission(); P.ntf = p === "granted"; } else P.ntf = !P.ntf;
+  save(); toggles();
+};
+let histMode = false;
+$("histBtn").onclick = () => { $("hist").style.display = "flex"; $("hSym").value = $("hSym").value || P.sel; };
+$("hClose").onclick = () => { histMode = false; $("hist").style.display = "none"; dirtyNews = true; drawNews(); };
+$("hGo").onclick = async () => {
+  const syms = $("hSym").value.toUpperCase().split(/[,\s]+/).filter(x => /^[A-Z][A-Z0-9.]{0,9}$/.test(x)).slice(0, 10);
+  let q = "news?limit=50&sort=desc" + (syms.length ? "&symbols=" + syms.join(",") : "");
+  if ($("hFrom").value) q += "&start=" + $("hFrom").value + "T00:00:00Z";
+  if ($("hTo").value) q += "&end=" + $("hTo").value + "T23:59:59Z";
+  $("hNote").textContent = "searching...";
+  try {
+    const j = await rest(q), kw = $("hKw").value.trim().toLowerCase();
+    let items = j.news || [];
+    if (kw) items = items.filter(m => (m.headline + " " + (m.summary || "")).toLowerCase().includes(kw));
+    histMode = true;
+    $("hNote").textContent = items.length + " results (Alpaca/Benzinga history, up to 50 per search" + (kw ? ", keyword filtered locally" : "") + ")";
+    $("newsList").innerHTML = items.map(m => { const t = tagNews(m.headline + ". " + (m.summary || "")); return '<div class="it"><div class="meta">' + tET(ts(m.created_at)) + " ET · " + new Date(ts(m.created_at)).toLocaleDateString() + " · " + esc(m.source) + '</div><div class="hl"><a href="' + esc(m.url) + '" target="_blank" rel="noopener noreferrer">' + esc(m.headline) + '</a></div><div class="meta">' + esc((m.symbols || []).join(", ")) + "</div><div>" + t.tags.map(x => '<span class="tag ' + x.dir + '">' + esc(x.label) + "</span>").join("") + (t.unconfirmed ? '<span class="tag unc">unconfirmed wording</span>' : "") + "</div></div>"; }).join("") || '<div class="note">No results.</div>';
+  } catch (e) { $("hNote").textContent = "failed: " + e.message; }
+};
+
+// ---------- alerts ----------
+let actx = null, lastAlert = new Map();
+function beep(dir) {
+  if (!P.snd) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = dir === "bull" ? 880 : dir === "bear" ? 330 : 600; o.type = "sine";
+    g.gain.setValueAtTime(0.0001, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.25, actx.currentTime + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.35);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.4);
+  } catch {}
+}
+function alertFire(kind, text, dir, url) {
+  const key = kind + ":" + text.slice(0, 80), t = Date.now();
+  if (lastAlert.get(key) > t - 60000) return;
+  lastAlert.set(key, t);
+  beep(dir);
+  if (P.ntf && window.Notification && Notification.permission === "granted") { try { const nt = new Notification(text.slice(0, 120), { tag: key }); if (url) nt.onclick = () => window.open(url, "_blank", "noopener"); } catch {} }
+  if (document.hidden) { unseen++; document.title = "(" + unseen + ") Terminal"; }
+}
+let unseen = 0;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { unseen = 0; document.title = "Terminal"; } });
+function flash(msg) { const b = $("banner"); b.textContent = msg; b.style.display = "block"; clearTimeout(flash.t); flash.t = setTimeout(() => { b.style.display = "none"; }, 8000); }
+
+// ---------- health ----------
+function feedBox(name, h, extra) {
+  const cls = h.status === "on" ? "on" : h.status === "wait" ? "wait" : h.status === "bad" ? "bad" : "";
+  return '<span><span class="dot ' + cls + '"></span><b>' + name + "</b> " + esc(h.note || "starting") + " · " + (h.mps || 0) + " msg/s · reconnects " + (h.reconnects || 0) + (extra || "") + (h.status === "bad" ? ' <button data-retry="' + (name === "IEX" ? "iex" : "news") + '">Retry</button>' : "") + "</span>";
+}
+function drawHealth() {
+  const n = now(), ses = session();
+  const subs = health.iex && health.iex.subs ? Object.values(health.iex.subs).reduce((m, a) => Math.max(m, a.length), 0) : 0;
+  const tradeAge = health.lastTrade ? n - health.lastTrade : Infinity, quoteAge = health.lastQuote ? n - health.lastQuote : Infinity;
+  const live = ses === "regular" || ses === "pre" || ses === "post";
+  const staleIex = live && health.iex.status === "on" && (tradeAge > 30000 && quoteAge > 30000);
+  restCalls = restCalls.filter(t => t > Date.now() - 60000);
+  const p50 = median(health.lat), p95 = pct(health.lat, 0.95), pr95 = pct(health.proc, 0.95);
+  $("health").innerHTML =
+    feedBox("News", health.news || {}, " · last news " + (health.lastNews ? age(n - health.lastNews) + " ago" : "none yet") + (health.newsLat && health.newsLat.length ? " · median delivery " + age(median(health.newsLat)) : "")) +
+    feedBox("IEX", health.iex || {}, " · subs " + subs + "/30" + (health.iex && health.iex.capped ? ' <span class="r">CAPPED</span>' : "")) +
+    '<span><span class="k">last trade</span> ' + age(tradeAge) + ' <span class="k">last quote</span> ' + age(quoteAge) + (staleIex ? ' <b class="r">STALE</b>' : "") + "</span>" +
+    '<span><span class="k">trade latency p50/p95</span> ' + (isFinite(p50) ? Math.round(p50) + "/" + Math.round(p95) + "ms" : "-") + ' <span class="k">processing p95</span> ' + (isFinite(pr95) ? pr95.toFixed(2) + "ms" : "-") + "</span>" +
+    '<span><span class="k">clock offset</span> ' + Math.round(offset) + 'ms <span class="k">REST</span> ' + restCalls.length + "/200 per min</span>" +
+    '<span><span class="k">session</span> <b class="' + (ses === "regular" ? "g" : ses === "closed" ? "r" : "y") + '">' + ses + "</b>" + (ses === "closed" ? " (values shown are last known, NOT live)" : "") + "</span>" +
+    '<span class="m">dropped msgs: not measurable (feed has no sequence numbers) · ' + (AgFeed.shared ? "shared connection across tabs" : "single-tab connection") + "</span>";
+}
+$("health").addEventListener("click", e => { const f = e.target.dataset && e.target.dataset.retry; if (f) AgFeed.retry(f); });
+
+// ---------- keyboard ----------
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") { if (e.key === "Escape") e.target.blur(); return; }
+  if (e.key === "/") { e.preventDefault(); $("addSym").focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const rows = [...$("wl").tBodies[0].rows].map(r => r.dataset.s); const i = rows.indexOf(P.sel); select(rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]); }
+  else if (e.key === "Delete") { if (P.wl.length > 1) { const i = P.wl.indexOf(P.sel); P.wl.splice(i, 1); P.sel = P.wl[Math.max(0, i - 1)]; save(); subscribeAll(); drawWatchlist(); select(P.sel); dirtyTape = true; } }
+  else if (e.key === "m") { $("sndBtn").click(); }
+  else if (e.key === "k") { e.preventDefault(); $("kw").focus(); }
+});
+
+// ---------- loops ----------
+function frame() { flushTape(); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+setInterval(() => { drawSelected(); drawPressure(); }, 500);
+setInterval(() => { drawWatchlist(); drawHealth(); if (dirtyNews || NEWS.length) { dirtyNews = false; drawNews(); } }, 1000);
+setInterval(syncClock, 5 * 60e3);
+setInterval(loadSnapshots, 60e3);
+
+// ---------- start ----------
+toggles();
+(async () => {
+  await syncClock();
+  subscribeAll();
+  await loadSnapshots();
+  tapeQueue = S(P.sel).trades.slice(-150);
+  backfillNews(null);
+  drawWatchlist(); drawSelected(); drawPressure(); drawHealth();
+})();
+window.__term = { SYMS, NEWS, health, P, classify, tagNews, windowStats };
+})();
+</script>
+</body>
+</html>
