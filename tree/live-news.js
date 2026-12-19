@@ -1,7 +1,7 @@
 /* live-news.js - real-time news for /tree
-   1) Alpaca (Benzinga) news WebSocket: headlines pushed within seconds
-   2) Finnhub company-news backup every 60s (was 10 min)
-   Keys are typed on the page and kept only in this browser (localStorage). */
+   1) Alpaca (Benzinga) news via the agrians-news Cloudflare relay: headlines within seconds.
+      The Alpaca keys live only in Cloudflare as encrypted Secrets; this page never sees them.
+   2) Finnhub company-news backup every 60s (was 10 min) */
 (() => {
 "use strict";
 if (window.__liveNewsBoot) return;
@@ -17,11 +17,13 @@ const boot = setInterval(() => {
 }, 300);
 
 function init() {
-const WS_URL = "wss://stream.data.alpaca.markets/v1beta1/news";
-const K_ID = "alpacaKey", K_SEC = "alpacaSecret";
+const RELAY = "wss://agrians-news.agrians-enterprises.workers.dev/";
 const list = document.getElementById("news");
 const card = list && list.closest(".card");
 if (!card) return;
+
+// Old versions saved Alpaca keys in this browser; remove them.
+try { localStorage.removeItem("alpacaKey"); localStorage.removeItem("alpacaSecret"); } catch {}
 
 const live = new Map();
 let sock = null, authed = false, subbed = null, fails = 0, retryT = null, stopped = false;
@@ -32,25 +34,16 @@ const css = document.createElement("style");
 css.textContent = "#liveNewsBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 8px;font-size:12px}"
  + "#liveNewsBar .dot{width:8px;height:8px;border-radius:50%;background:#888;display:inline-block}"
  + "#liveNewsBar .on{background:#22c55e;box-shadow:0 0 6px #22c55e}#liveNewsBar .wait{background:#eab308}#liveNewsBar .bad{background:#ef4444}"
- + "#liveNewsBar button{font:inherit;padding:2px 8px;cursor:pointer}"
- + "#liveNewsKeys{display:none;gap:6px;flex-wrap:wrap;margin:0 0 8px}#liveNewsKeys input{font:inherit;padding:4px;min-width:180px}"
+ + "#liveNewsBar button{font:inherit;padding:2px 8px;cursor:pointer;display:none}"
  + "#news li.fresh{background:rgba(34,197,94,.12);border-radius:6px}";
 document.head.appendChild(css);
 
 const bar = document.createElement("div");
 bar.id = "liveNewsBar";
-bar.innerHTML = '<span class="dot" id="lnDot"></span><span id="lnText"></span><button type="button" id="lnBtn"></button>';
-const form = document.createElement("form");
-form.id = "liveNewsKeys";
-form.autocomplete = "off";
-form.innerHTML = '<input id="lnId" type="password" placeholder="Alpaca API Key ID" autocomplete="off">'
- + '<input id="lnSec" type="password" placeholder="Alpaca Secret Key" autocomplete="off">'
- + '<button type="submit">Save &amp; connect</button><button type="button" id="lnClear">Remove keys</button>';
+bar.innerHTML = '<span class="dot" id="lnDot"></span><span id="lnText"></span><button type="button" id="lnBtn">Retry</button>';
 (card.querySelector("h2") || list).insertAdjacentElement("afterend", bar);
-bar.insertAdjacentElement("afterend", form);
 
 const el = id => document.getElementById(id);
-const hasKeys = () => !!(store.get(K_ID, "") && store.get(K_SEC, ""));
 const hhmmss = d => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" });
 
 function show(s, msg) {
@@ -60,28 +53,9 @@ function show(s, msg) {
   let t = "Live news: " + note;
   if (state === "on" && lastAt) t += " | last live headline " + hhmmss(lastAt);
   el("lnText").textContent = t;
-  el("lnBtn").textContent = hasKeys() ? "Change keys" : "Set Alpaca keys";
+  el("lnBtn").style.display = stopped ? "inline-block" : "none";
 }
-
-el("lnBtn").onclick = () => { form.style.display = form.style.display === "flex" ? "none" : "flex"; };
-form.onsubmit = e => {
-  e.preventDefault();
-  let id = el("lnId").value.replace(/\s+/g, ""), sec = el("lnSec").value.replace(/\s+/g, "");
-  if (!id || !sec) return;
-  const isId = s => /^[PA]K[A-Z0-9]{10,}$/.test(s);
-  if (isId(sec) && !isId(id)) { const t = id; id = sec; sec = t; }
-  if (!isId(id)) { show("bad", "Key ID looks wrong - copy the Key that starts with PK from Alpaca's API Keys box"); return; }
-  if (isId(sec) || sec.length < 30) { show("bad", "Secret looks wrong - it is the long one (40+ characters) shown once after Regenerate"); return; }
-  store.set(K_ID, id); store.set(K_SEC, sec);
-  el("lnId").value = el("lnSec").value = "";
-  form.style.display = "none";
-  stopped = false; fails = 0; reconnect(0);
-};
-el("lnClear").onclick = () => {
-  localStorage.removeItem(K_ID); localStorage.removeItem(K_SEC);
-  stopped = true; closeSock(); show("off", "keys removed (Finnhub backup every 60s still on)");
-  form.style.display = "none";
-};
+el("lnBtn").onclick = () => { stopped = false; fails = 0; reconnect(0); };
 
 const baseDraw = drawNews;
 window.drawNews = function () {
@@ -150,28 +124,30 @@ function closeSock() {
 
 function reconnect(ms) {
   closeSock();
-  if (stopped || !hasKeys()) return;
+  if (stopped) return;
   const wait = ms === undefined ? Math.min(30000, 1000 * 2 ** fails) : ms;
   if (wait) show("wait", "disconnected, retrying in " + Math.round(wait / 1000) + "s");
   retryT = setTimeout(connect, wait);
 }
 
+function stop(msg) { stopped = true; closeSock(); show("bad", msg); }
+
 function connect() {
-  if (stopped || !hasKeys()) { show("off", "add your Alpaca keys for news within seconds"); return; }
+  if (stopped) return;
   show("wait", "connecting...");
-  try { sock = new WebSocket(WS_URL); } catch { fails++; reconnect(); return; }
+  try { sock = new WebSocket(RELAY); } catch { fails++; reconnect(); return; }
   sock.onmessage = m => {
     let msgs; try { msgs = JSON.parse(m.data); } catch { return; }
     if (!Array.isArray(msgs)) msgs = [msgs];
     for (const x of msgs) {
-      if (x.T === "success" && x.msg === "connected") send({ action: "auth", key: store.get(K_ID, ""), secret: store.get(K_SEC, "") });
-      else if (x.T === "success" && x.msg === "authenticated") { authed = true; fails = 0; syncSub(); }
+      if (x.T === "success" && x.msg === "authenticated") { authed = true; fails = 0; syncSub(); }
       else if (x.T === "n") onNews(x);
       else if (x.T === "error") {
         const c = x.code;
-        if (c === 402 || c === 401) { stopped = true; closeSock(); show("bad", "Alpaca rejected the keys - click Change keys"); }
-        else if (c === 409) { stopped = true; closeSock(); show("bad", "this Alpaca plan has no news stream access"); }
-        else if (c === 406) { stopped = true; closeSock(); show("bad", "already open in another tab or device (free plan allows 1 connection)"); }
+        if (c === "relay") stop(x.msg || "relay error");
+        else if (c === 402 || c === 401) stop("Alpaca rejected the keys saved in Cloudflare");
+        else if (c === 409) stop("this Alpaca plan has no news stream access");
+        else if (c === 406) stop("already open in another tab or device (free plan allows 1 connection)");
         else show("bad", "error " + c + ": " + (x.msg || ""));
       }
     }
@@ -201,7 +177,6 @@ async function backup() {
 
 setInterval(syncSub, 1000);
 setInterval(backup, 60000);
-show("off", "add your Alpaca keys for news within seconds");
-if (hasKeys()) connect();
+connect();
 }
 })();
