@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Order flow</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:#171d20;color:#dfe6e8;font:14px/1.3 Roboto,system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header,footer{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:6px 12px;background:#232d32}
+footer{font-size:13px;color:#b4c0c4;padding:5px 12px}
+label{display:flex;align-items:center;gap:6px;color:#b4c0c4}
+input,select,button{font:inherit;color:#fff;background:#171d20;border:1px solid #43525a;border-radius:4px;height:32px;padding:0 8px}
+input[type=text]{width:128px;text-transform:uppercase}input[type=range]{width:90px;padding:0;accent-color:#2ecc71}
+button{cursor:pointer}button:hover{border-color:#8aa0aa}:focus-visible{outline:2px solid #2ecc71;outline-offset:1px}
+#wrap{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
+#tip{position:absolute;pointer-events:none;background:#0d1214ee;border:1px solid #43525a;border-radius:4px;padding:6px 8px;font-size:13px;white-space:pre;display:none}
+#st{font-weight:600}#st.ok{color:#2ecc71}#st.bad{color:#ff6a55}#st.wait{color:#e3b341}#cov{margin-left:auto}
+</style></head><body>
+<header>
+<label>Binance perp <input id="sym" type="text" list="syms" spellcheck="false" autocomplete="off"></label><datalist id="syms"></datalist>
+<label>Window <select id="win"><option value="300">5 min</option><option value="900" selected>15 min</option><option value="1800">30 min</option><option value="3600">1 hour</option><option value="7200">2 hours</option></select></label>
+<label>Dots <select id="dots"><option value="c">Grouped volume</option><option value="b">Big prints only</option><option value="o">Off</option></select></label>
+<label>Heat <input id="heat" type="range" min="0.3" max="3" step="0.1" value="1"></label>
+<button id="fit" type="button">Follow price</button>
+</header>
+<div id="wrap"><canvas id="c" aria-label="Order book heatmap, trades, resting orders, volume profile and cumulative volume delta"></canvas><div id="tip"></div></div>
+<footer><span id="st" class="wait">Connecting</span><span id="lag"></span><span id="cvdn"></span><span id="cov"></span></footer>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),N=600,KEEP=7300,REST='https://fapi.binance.com/fapi/v1/';
+const RED='#ee4f3b',GRN='#2ecc71',MONO='"Roboto Mono",ui-monospace,Consolas,monospace';
+let sym,gen=0,S,bids,asks,synced,lastU,buf,bucket,curSec,firstSec,base,svp,svpFrom,lastId,last,lastQ,lastBuy,depthAt=0,lag=0,cover,note='',socks=[],heatFrom=0;
+let auto=true,cen=0,span=0,mouse=null,drag=null,vmax=1,vmaxAt=0,L={},big=[];
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem('flow.'+k);localStorage.setItem('flow.'+k,v)}catch(e){return null}};
+const nice=x=>{const p=Math.pow(10,Math.floor(Math.log10(x)));for(const m of[1,2,5,10])if(m*p>=x*0.999)return m*p};
+const bi=p=>Math.floor(p/bucket+1e-7);
+const dec=()=>Math.max(0,-Math.floor(Math.log10(bucket)+1e-9));
+const fp=(p,x)=>p.toFixed(Math.min(10,dec()+(x||0)));
+const fq=v=>{const a=Math.abs(v);return a>=1e6?(v/1e6).toFixed(2)+'M':a>=1e4?(v/1e3).toFixed(1)+'k':a>=1000?v.toFixed(0):a>=100?v.toFixed(1):v.toFixed(2)};
+const hm=(s,sec)=>{const d=new Date(s*1000),z=n=>String(n).padStart(2,'0');return z(d.getHours())+':'+z(d.getMinutes())+(sec?':'+z(d.getSeconds()):'')};
+const sec=t=>{let s=S.get(t);if(!s){s={b:0,s:0,pv:0,lo:1/0,hi:-1/0,last:0,id:-1,h:null};S.set(t,s);if(firstSec===null||t<firstSec)firstSec=t}return s};
+
+function trade(id,p,q,ms,sell){
+  const t=Math.floor(ms/1000),s=sec(t);
+  if(sell)s.s+=q;else s.b+=q;s.pv+=p*q;if(p<s.lo)s.lo=p;if(p>s.hi)s.hi=p;if(id>s.id){s.id=id;s.last=p}
+  if(id>lastId){lastId=id;last=p;lastQ=q;lastBuy=!sell}
+  if(!bucket)bucket=nice(p*1e-4);
+  const k=bi(p);let v=svp.get(k);if(!v)svp.set(k,v=[0,0]);v[sell?1:0]+=q;
+  if(!svpFrom||t<svpFrom)svpFrom=t;
+  big.push([t,p,q,sell]);if(big.length>60000)big=big.sort((a,b)=>b[2]-a[2]).slice(0,20000);
+  if(t>curSec)curSec=t;
+}
+// Fills missing trades by id, newest first, so history is contiguous with the live stream.
+async function fill(from,to,me,maxPages){
+  let hi=to,oldest=Date.now()-3600e3,pages=0;
+  while(hi>from&&pages<maxPages){
+    const jobs=[];for(let i=0;i<5&&hi>from&&pages<maxPages;i++,pages++){const lo=Math.max(from,hi-1000);jobs.push([lo,hi]);hi=lo}
+    const res=await Promise.all(jobs.map(j=>fetch(REST+'aggTrades?symbol='+sym+'&limit=1000&fromId='+j[0]).then(r=>r.ok?r.json():null).catch(()=>null)));
+    if(me!==gen)return;
+    for(let i=0;i<jobs.length;i++){if(!res[i]){note='Trade history cut short by Binance';return}
+      for(const x of res[i])if(x.a>=jobs[i][0]&&x.a<jobs[i][1]&&x.T>=oldest)trade(x.a,+x.p,+x.q,x.T,x.m);
+      if(res[i].length&&res[i][0].T<oldest)return}
+  }
+}
+function column(){
+  if(!synced||!bucket)return null;
+  let bb=0,ba=1/0;for(const p of bids.keys())if(p>bb)bb=p;for(const p of asks.keys())if(p<ba)ba=p;
+  const o=bi((bb+ba)/2)-N/2,a=new Float32Array(N);
+  for(const m of[bids,asks])for(const e of m){const i=bi(e[0])-o;if(i>=0&&i<N)a[i]+=e[1]}
+  return{o,a,bb,ba};
+}
+const put=(m,l)=>{for(const x of l){const p=+x[0],q=+x[1];if(q)m.set(p,q);else m.delete(p)}};
+function depth(d,me){
+  depthAt=Date.now();lag=depthAt-d.E;
+  if(!synced){buf.push(d);if(buf.length>600)buf.shift();return}
+  if(d.pu!==lastU){resync(me);buf.push(d);return}
+  const t=Math.floor(d.E/1000);
+  if(t>curSec){if(depth.t){const s=sec(depth.t);s.h=column();if(s.h&&!heatFrom)heatFrom=depth.t}curSec=t}
+  else if(depth.t&&t>depth.t&&!sec(depth.t).h)sec(depth.t).h=column();
+  if(touched)for(const l of[d.b,d.a])for(const x of l)touched.add(+x[0]);
+  depth.t=t;put(bids,d.b);put(asks,d.a);lastU=d.u;
+  if(S.size>KEEP)while(firstSec<curSec-KEEP+60){const s=S.get(firstSec);if(s){base+=s.b-s.s;S.delete(firstSec)}firstSec++}
+}
+async function resync(me){
+  synced=false;touched=null;buf=[];depth.t=0;
+  for(let n=0;me===gen;n++){
+    await new Promise(r=>setTimeout(r,n?Math.min(15000,1500*n):600));
+    let j;try{const r=await fetch(REST+'depth?symbol='+sym+'&limit=1000');if(!r.ok)throw r.status;j=await r.json()}catch(e){note='Book snapshot failed, retrying';continue}
+    if(me!==gen)return;
+    let ev=[];for(let i=0;i<60&&!ev.length;i++){ev=buf.filter(d=>d.u>=j.lastUpdateId);if(!ev.length)await new Promise(r=>setTimeout(r,50))}
+    if(me!==gen)return;if(!ev.length||ev[0].pu>j.lastUpdateId)continue;
+    bids=new Map;asks=new Map;put(bids,j.bids);put(asks,j.asks);
+    const px=j.asks.map(x=>+x[0]);let tick=1/0;for(let i=1;i<px.length;i++)tick=Math.min(tick,px[i]-px[i-1]);
+    if(!bucket)bucket=nice(px[0]*1e-4);
+    if(tick>bucket*1.01&&tick<1/0){bucket=nice(tick);svp=new Map;for(const b of big){const k=bi(b[1]);let v=svp.get(k);if(!v)svp.set(k,v=[0,0]);v[b[3]?1:0]+=b[2]}for(const s of S.values())s.h=null}
+    cover=[+j.bids[j.bids.length-1][0],px[px.length-1]];note='';
+    let ok=true;ev.forEach((d,i)=>{if(i&&d.pu!==ev[i-1].u)ok=false;put(bids,d.b);put(asks,d.a)});
+    if(!ok)continue;lastU=ev[ev.length-1].u;buf=[];synced=true;return;
+  }
+}
+// Binance only streams changes, so levels beyond the first snapshot are topped up as price moves.
+let touched=null;
+async function widen(){
+  if(!synced||!cover||touched)return;const me=gen,m=touched=new Set;
+  try{const r=await fetch(REST+'depth?symbol='+sym+'&limit=1000');if(!r.ok)return;const j=await r.json();
+    if(me!==gen||!synced||touched!==m)return;
+    for(const z of[[bids,j.bids],[asks,j.asks]])for(const x of z[1]){const p=+x[0];if((p<cover[0]||p>cover[1])&&!z[0].has(p)&&!m.has(p))z[0].set(p,+x[1])}
+    const lo=+j.bids[j.bids.length-1][0],hi=+j.asks[j.asks.length-1][0];if(lo<=cover[1]&&hi>=cover[0])cover=[Math.min(lo,cover[0]),Math.max(hi,cover[1])];
+  }catch(e){}finally{if(touched===m)touched=null}
+}
+function socket(url,me,on,onclose){
+  let w,tries=0,dead=false;
+  const go=()=>{if(dead||me!==gen)return;w=new WebSocket(url);w.onmessage=m=>{if(me!==gen)return;tries=0;on(JSON.parse(m.data).data)};
+    w.onclose=()=>{if(dead||me!==gen)return;onclose&&onclose();setTimeout(go,Math.min(15000,800*Math.pow(2,tries++)))}};
+  go();return{kill(){dead=true;w&&w.close()},bounce(){w&&w.close()}};
+}
+function start(s){
+  socks.forEach(x=>x.kill());const me=++gen;sym=s;store('sym',s);$('sym').value=s;document.title=s+' order flow';
+  S=new Map;bids=new Map;asks=new Map;svp=new Map;big=[];buf=[];synced=false;bucket=0;curSec=0;firstSec=null;base=0;svpFrom=0;lastId=-1;last=0;cover=null;note='';auto=true;cen=span=0;depthAt=Date.now();depth.t=0;
+  const lo=s.toLowerCase();let nextId=null;heatFrom=0;
+  socks=[socket('wss://fstream.binance.com/public/stream?streams='+lo+'@depth@100ms',me,d=>depth(d,me),()=>{synced=false;resync(me)}),
+    socket('wss://fstream.binance.com/market/stream?streams='+lo+'@aggTrade',me,d=>{
+      if(nextId===null)fill(Math.max(0,d.a-30000),d.a,me,30);else if(d.a>nextId)fill(nextId,d.a,me,20);else if(d.a<nextId)return;
+      nextId=d.a+1;trade(d.a,+d.p,+d.q,d.T,d.m)})];
+  resync(me);
+}
+const LUT=new Uint32Array(256);{const c=[[0,23,29,32],[.1,18,46,62],[.3,28,88,124],[.5,70,130,158],[.64,170,178,176],[.76,214,172,58],[.88,214,104,34],[1,204,46,26]];
+  for(let i=0;i<256;i++){const t=i/255;let k=1;while(c[k][0]<t)k++;const a=c[k-1],b=c[k],f=(t-a[0])/(b[0]-a[0]),m=j=>Math.round(a[j]+(b[j]-a[j])*f);LUT[i]=(255<<24)|(m(3)<<16)|(m(2)<<8)|m(1)}}
+const off=document.createElement('canvas'),og=off.getContext('2d');
+const shade=v=>LUT[Math.min(255,Math.round(Math.pow(Math.min(1,v*$('heat').value/vmax),.8)*255))];
+const css=u=>'rgb('+(u&255)+','+(u>>8&255)+','+(u>>16&255)+')';
+const txt=(s,x,y,c,al,f)=>{g.fillStyle=c;g.textAlign=al||'left';g.textBaseline='middle';g.font=f||'13px '+MONO;g.fillText(s,x,y)};
+
+function draw(){
+  const W=cv.clientWidth,H=cv.clientHeight,dp=devicePixelRatio||1;
+  if(cv.width!==Math.round(W*dp)||cv.height!==Math.round(H*dp)){cv.width=Math.round(W*dp);cv.height=Math.round(H*dp)}
+  g.setTransform(dp,0,0,dp,0,0);g.fillStyle='#171d20';g.fillRect(0,0,W,H);
+  const small=W<800,ax=small?60:78,cw=small?52:Math.min(130,W*.09),top=26,mh=Math.round((H-top)*.64),bot=top+mh,px=W-ax-cw*2,nowX=px-Math.min(130,px*.12),win=+$('win').value,pps=nowX/win;
+  if(!bucket||!last){txt('Loading '+sym+' from Binance',W/2,H/2,'#b4c0c4','center','15px Roboto,system-ui,sans-serif');return}
+  const now=curSec+1,t0=now-win,X=t=>nowX-(now-t)*pps,live=column();
+  // price range
+  let lo=1/0,hi=-1/0;for(let t=Math.max(t0,firstSec);t<now;t++){const s=S.get(t);if(s){if(s.lo<lo)lo=s.lo;if(s.hi>hi)hi=s.hi}}
+  if(lo>hi)lo=hi=last;
+  if(auto){span=Math.max(last*.006,(hi-lo)*1.35);cen=(lo+hi)/2;if(last>cen+span*.4)cen=last-span*.4;if(last<cen-span*.4)cen=last+span*.4}
+  const pt=cen+span/2,pb=cen-span/2,Y=p=>top+(pt-p)/span*mh;
+  L={nowX,now,pps,top,bot,mh,pt,span,px,t0};
+  // heatmap
+  const i0=bi(pb),i1=bi(pt),nr=Math.min(3000,i1-i0+1),rh=bucket/span*mh;
+  if(Date.now()-vmaxAt>1000){vmaxAt=Date.now();const smp=[],st=Math.max(1,Math.floor(win/150));
+    const eat=h=>{if(h)for(let i=Math.max(i0,h.o);i<=Math.min(i1,h.o+N-1);i++){const v=h.a[i-h.o];if(v>0)smp.push(v)}};
+    for(let t=now-1;t>=t0;t-=st){const s=S.get(t);s&&eat(s.h)}eat(live);smp.sort((a,b)=>a-b);if(smp.length)vmax=smp[Math.floor(smp.length*.985)]||1}
+  g.save();g.beginPath();g.rect(0,top,px,mh);g.clip();
+  off.width=win;off.height=nr;const im=og.createImageData(win,nr),d32=new Uint32Array(im.data.buffer);
+  for(let c=0;c<win;c++){const s=S.get(t0+c),h=s&&s.h;if(!h)continue;for(let r=0;r<nr;r++){const i=i0+nr-1-r-h.o;if(i>=0&&i<N&&h.a[i]>0)d32[r*win+c]=shade(h.a[i])}}
+  og.putImageData(im,0,0);g.imageSmoothingEnabled=false;g.drawImage(off,0,Y((i0+nr)*bucket),nowX,nr*rh);
+  if(live)for(let i=Math.max(i0,live.o);i<=Math.min(i1,live.o+N-1);i++){const v=live.a[i-live.o];if(v>0){g.fillStyle=css(shade(v));g.fillRect(nowX,Y((i+1)*bucket),px-nowX,rh+.6)}}
+  // time grid
+  const steps=[60,120,300,900,1800],gs=steps.find(s=>s*pps>=90)||3600;
+  g.strokeStyle='#8b979b';g.lineWidth=2;g.setLineDash([2,4]);
+  for(let t=Math.ceil(t0/gs)*gs;t<now;t+=gs){const x=X(t);g.beginPath();g.moveTo(x,top);g.lineTo(x,bot);g.stroke()}
+  g.setLineDash([]);
+  // group trades by screen width
+  const group=w=>{const gw=[1,2,5,10,15,20,30,60,120,180,300,600].find(s=>s*pps>=w)||600,G=[];let mv=0;
+  for(let t=Math.floor(Math.max(t0,firstSec)/gw)*gw;t<now;t+=gw){let b=0,s=0,pv=0;for(let k=t;k<t+gw;k++){const e=S.get(k);if(e){b+=e.b;s+=e.s;pv+=e.pv}}
+    if(b+s){G.push({t,b,s,p:pv/(b+s)});mv=Math.max(mv,b+s)}}return{G,mv,gw}},B=group(11),D=group(small?24:28);
+  for(const e of B.G){const h=(e.b+e.s)/B.mv*mh*.17,x=X(e.t)+1;g.fillStyle=e.b>=e.s?'#2ecc71cc':'#ee4f3bcc';g.fillRect(x,bot-h,Math.max(1,Math.min(B.gw*pps-2,nowX-x)),h)}
+  // best bid / ask (trade range before the page was opened)
+  for(const side of[0,1]){g.strokeStyle=side?GRN:RED;g.lineWidth=2;g.beginPath();let pen=0,pv=0;
+    for(let t=Math.max(t0,firstSec);t<now;t++){const s=S.get(t);let p=s&&(s.h?(side?s.h.bb:s.h.ba):s.lo<1/0?(side?s.lo:s.hi):0);if(t===now-1&&live)p=side?live.bb:live.ba;if(!p)p=pv;if(!p)continue;pv=p;
+      const x=X(t),y=Y(p)+(side?1:-1);if(!pen){g.moveTo(x,y);pen=1}else g.lineTo(x,y);g.lineTo(X(t+1),y)}g.stroke()}
+  // dots
+  const ball=(x,y,r,buy)=>{const q=g.createRadialGradient(x-r*.3,y-r*.35,r*.1,x,y,r),c=buy?'70,235,130':'250,95,75',d=buy?'20,95,55':'125,32,24';q.addColorStop(0,'rgba('+c+',.9)');q.addColorStop(.7,'rgba('+c+',.62)');q.addColorStop(1,'rgba('+d+',.85)');g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+  const mode=$('dots').value,mr=small?20:30;
+  if(mode==='c')for(const e of D.G){const r=mr*Math.sqrt((e.b+e.s)/D.mv);if(r>3)ball(Math.min(nowX,X(e.t+D.gw/2)),Y(e.p),r,e.b>=e.s)}
+  if(mode==='b'){const v=big.filter(e=>e[0]>=t0).sort((a,b)=>b[2]-a[2]).slice(0,60);v.forEach(e=>ball(X(e[0]+.5),Y(e[1]),Math.max(4,mr*Math.sqrt(e[2]/v[0][2])),!e[3]))}
+  g.restore();
+  g.strokeStyle='#e9eff1';g.lineWidth=1;g.beginPath();g.moveTo(nowX+.5,top);g.lineTo(nowX+.5,bot);g.stroke();
+  if(!small){const s=fq(lastQ)+(lastBuy?' bought':' sold');g.font='13px '+MONO;const w=g.measureText(s).width;g.fillStyle='#171d20cc';g.fillRect(nowX+4,Y(last)-9,w+8,18);txt(s,nowX+8,Y(last),lastBuy?GRN:'#ff7a68')}
+  // ladder
+  const sx=px+ax,vx=sx+cw;g.fillStyle='#1d2529';g.fillRect(px,top,ax+cw*2,mh);g.fillStyle='#232d32';g.fillRect(0,0,W,top);
+  txt('COB',sx+cw/2,13,'#fff','center','600 14px Roboto,system-ui,sans-serif');txt('SVP',vx+cw/2,13,'#fff','center','600 14px Roboto,system-ui,sans-serif');
+  txt(sym+'  '+fp(last,1),12,13,lastBuy?GRN:'#ff7a68','left','600 14px Roboto,system-ui,sans-serif');
+  g.save();g.beginPath();g.rect(px,top,ax+cw*2,mh);g.clip();
+  const cob=new Map;if(live)for(let i=i0;i<=i1;i++)cob.set(i,[0,0]);
+  if(live)[bids,asks].forEach((m,k)=>{for(const e of m){const r=cob.get(bi(e[0]));if(r)r[k]+=e[1]}});
+  let mc=0,ms=0;for(const v of cob.values())mc=Math.max(mc,v[0]+v[1]);for(let i=i0;i<=i1;i++){const v=svp.get(i);if(v)ms=Math.max(ms,v[0]+v[1])}
+  const h=Math.max(1,rh+.4);
+  for(let i=i0;i<=i1;i++){const y=Y((i+1)*bucket),c=cob.get(i),v=svp.get(i);
+    if(c&&mc){let x=sx;[[c[1],RED],[c[0],GRN]].forEach(z=>{const w=z[0]/mc*cw*.82;g.fillStyle=z[1];g.fillRect(x,y,w,h);x+=w})}
+    if(v){const a=v[1]/ms*cw*.8,b=v[0]/ms*cw*.8;g.fillStyle=RED;g.fillRect(vx,y,a,h);g.fillStyle=GRN;g.fillRect(vx+a,y,b,h)}}
+  let k=1;for(const m of[1,2,4,5,8,10,20,40,50,100,200,500])if((k=m)*rh>=30)break;
+  const out=(s,x,y,c)=>{g.font='13px '+MONO;g.textAlign='left';g.textBaseline='middle';g.lineWidth=3;g.strokeStyle='#171d20';g.lineJoin='round';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)};
+  for(let j=Math.ceil(i0/k)*k;j<=i1;j+=k){const y=Y(j*bucket);if(y<top+8||y>bot-8)continue;let a=0,b=0;for(let i=j-Math.floor(k/2);i<j-Math.floor(k/2)+k;i++){const c=cob.get(i),v=svp.get(i);if(c)a+=c[0]+c[1];if(v)b+=v[0]+v[1]}
+    if(Math.abs(y-Y(last))>16)txt(fp(j*bucket),sx-5,y,'#dfe6e8','right');if(a)out(fq(a),sx+4,y,'#fff');if(b)out(fq(b),vx+4,y,'#fff')}
+  const ly=Y(last);g.fillStyle='#171d20';g.fillRect(px+1,ly-11,ax-2,22);g.strokeStyle=lastBuy?GRN:RED;g.lineWidth=2;g.strokeRect(px+2,ly-10,ax-4,20);txt(fp(last,small?0:1),sx-6,ly,'#fff','right');
+  g.restore();g.strokeStyle='#3a474d';g.lineWidth=1;for(const x of[sx,vx]){g.beginPath();g.moveTo(x+.5,0);g.lineTo(x+.5,bot);g.stroke()}
+  // CVD
+  const ct=bot+24,cb=H-8,ch=cb-ct,pts=[];let c=base;
+  for(let t=firstSec;t<now;t++){const s=S.get(t);if(s)c+=s.b-s.s;if(t>=t0)pts.push([t,c])}
+  let cl=1/0,cH=-1/0;for(const p of pts){cl=Math.min(cl,p[1]);cH=Math.max(cH,p[1])}if(cH-cl<1e-9){cH+=1;cl-=1}
+  const pad=(cH-cl)*.06;cl-=pad;cH+=pad;const C=v=>ct+(cH-v)/(cH-cl)*ch;
+  g.fillStyle='#1d2529';g.fillRect(0,bot,W,20);
+  for(let t=Math.ceil(t0/gs)*gs;t<now;t+=gs){const x=X(t);if(x>24)txt(hm(t),x,bot+11,'#b4c0c4','center')}
+  const cs=nice((cH-cl)/Math.max(2,ch/28));g.lineWidth=1;
+  for(let v=Math.ceil(cl/cs)*cs;v<cH;v+=cs){const y=Math.round(C(v))+.5;g.strokeStyle='#33424a';g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke();txt(fq(Math.abs(v)<cs/1e6?0:v),px+8,y,'#8fd9ae')}
+  g.strokeStyle=GRN;g.lineWidth=3;g.lineJoin='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(X(p[0]+1),C(p[1])):g.moveTo(X(p[0]),C(p[1])));g.stroke();
+  g.setLineDash([22,14]);g.beginPath();g.moveTo(nowX,C(c));g.lineTo(px,C(c));g.stroke();g.setLineDash([]);
+  const gx=vx,gh=ch-52;if(gh>30){g.fillStyle='#2b363c';g.beginPath();g.roundRect(gx-8,ct,16,gh,8);g.fill();g.fillStyle=GRN;g.beginPath();g.roundRect(gx-8,ct+(cH-c)/(cH-cl)*(gh-26),16,26,6);g.fill()}
+  txt((c>0?'+':'')+fq(c),gx,cb-30,'#fff','center','600 17px Roboto,system-ui,sans-serif');txt('CVD',gx,cb-10,GRN,'center','600 13px Roboto,system-ui,sans-serif');
+  // crosshair
+  const tip=$('tip');if(mouse&&!drag&&mouse.x<nowX&&mouse.y>top&&mouse.y<bot){const t=Math.floor(now-(nowX-mouse.x)/pps),p=pt-(mouse.y-top)/mh*span,s=S.get(t),i=bi(p),hh=s&&s.h,v=hh?hh.a[i-hh.o]:undefined;
+    g.lineWidth=1;g.strokeStyle='#ffffff66';g.beginPath();g.moveTo(0,mouse.y+.5);g.lineTo(px,mouse.y+.5);g.moveTo(mouse.x+.5,top);g.lineTo(mouse.x+.5,cb);g.stroke();
+    tip.textContent=hm(t,1)+'   '+fp(p,1)+'\nResting '+(hh?fq(v||0):'not recorded')+'\nBought '+fq(s?s.b:0)+'   Sold '+fq(s?s.s:0);tip.style.display='block';tip.style.left=Math.min(mouse.x+14,px-210)+'px';tip.style.top=Math.min(mouse.y+14,bot-70)+'px'}else tip.style.display='none';
+  $('cvdn').textContent='CVD and SVP since '+hm(svpFrom)+(heatFrom?', heatmap since '+hm(heatFrom):'');
+}
+function status(){
+  const age=Date.now()-depthAt,s=$('st'),live=synced&&age<4000;
+  s.className=live?'ok':age>8000?'bad':'wait';s.textContent=live?'Data: live':age>8000?'Data: stalled, reconnecting':'Syncing order book';
+  $('lag').textContent=live&&lag>=0&&lag<60000?lag+' ms':'';
+  $('cov').textContent=note||(cover&&bucket?'Book complete '+fp(cover[0])+' to '+fp(cover[1])+', farther levels are partial':'');
+  if(age>12000){depthAt=Date.now()-6000;socks[0]&&socks[0].bounce()}
+}
+let lastDraw=0;const loop=t=>{if(t-lastDraw>110){lastDraw=t;try{draw()}catch(e){console.error('flow draw',e)}}requestAnimationFrame(loop)};
+cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();mouse={x:e.clientX-r.left,y:e.clientY-r.top};if(drag){auto=false;cen=drag.c+(mouse.y-drag.y)/L.mh*span}});
+cv.addEventListener('pointerleave',()=>{mouse=null});
+cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect();drag={y:e.clientY-r.top,c:cen};cv.setPointerCapture(e.pointerId)});
+for(const x of['pointerup','pointercancel'])cv.addEventListener(x,()=>{drag=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(!L.mh)return;const y=(mouse?mouse.y:L.top+L.mh/2)-L.top,p=L.pt-y/L.mh*span,f=e.deltaY>0?1.15:1/1.15;auto=false;span=Math.max(bucket*15,Math.min(last*.055,span*f));cen=p+y/L.mh*span-span/2},{passive:false});
+$('fit').onclick=()=>{auto=true};cv.ondblclick=()=>{auto=true};
+for(const k of['win','dots','heat']){const v=store(k);if(v)$(k).value=v;$(k).addEventListener('input',()=>{store(k,$(k).value);vmaxAt=0})}
+let known=null;
+$('sym').addEventListener('change',()=>{let s=$('sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(!s)return;if(known&&!known.has(s)&&known.has(s+'USDT'))s+='USDT';if(known&&!known.has(s)){note=s+' is not a Binance perpetual';$('sym').value=sym;return}if(s!==sym)start(s)});
+$('sym').addEventListener('focus',()=>$('sym').select());
+fetch(REST+'ticker/bookTicker').then(r=>r.json()).then(a=>{known=new Set(a.map(x=>x.symbol));for(const s of[...known].filter(s=>/^[A-Z0-9]+$/.test(s)).sort()){const o=document.createElement('option');o.value=s;$('syms').append(o)}}).catch(()=>{});
+start(store('sym')||'BTCUSDT');setInterval(status,500);setInterval(widen,20000);requestAnimationFrame(loop);
+}
+</script></body></html>
