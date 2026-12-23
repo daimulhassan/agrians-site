@@ -25,7 +25,7 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 .sl{flex:none;display:grid;gap:2px}.sl label{gap:6px}#bar .sl svg{width:16px;height:16px}#bar input[type=range]{width:96px;height:20px;border:0;background:none;accent-color:#1e88f0}
 #cm{flex:none;display:grid;gap:2px}#cm select{width:186px;height:22px;padding:0;color:transparent;border:2px solid #3a474d}#cm option{color:#fff;background:#171d20}#bar #heat{width:186px}
 #tabs{gap:2px;height:40px;border-bottom:1px solid #11171a}#tabs div{flex:none;display:flex;align-items:center;height:40px;padding:0 4px 0 18px;color:#aab6ba;font-weight:600;cursor:pointer}#tabs div.on{color:#fff;background:#263137;box-shadow:inset 0 -4px #1e88f0}
-#tabs button{border:0;background:none;color:#c9d2d4;font-size:19px;width:36px;height:36px;padding:0}#sym{display:none;margin-left:6px}#sym.on{display:block}
+#tabs button{border:0;background:none;color:#c9d2d4;font-size:19px;width:36px;height:36px;padding:0}#sym,#ex{display:none;margin-left:6px}#sym.on,#ex.on{display:block}
 #vis{position:absolute;z-index:4;top:98px;display:none;padding:12px 16px;border:1px solid #43525a;border-radius:6px;background:#263137;box-shadow:0 8px 30px #000a}#vis.on{display:grid;gap:10px}#vis input{width:18px;height:18px;accent-color:#1e88f0}
 #gear{position:absolute;padding:0;width:36px;height:36px;border:0;background:none;font-size:27px;line-height:36px;color:#dfe6e8}
 #fit{position:absolute;width:48px;height:48px;padding:12px;border:0;border-radius:50%;background:#0d1214b0;}#fit svg{display:block;width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2}
@@ -46,7 +46,7 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 <button id="lock" title="Lock the chart so it can't be moved or zoomed"><svg viewBox="0 0 24 24"><path id="shk" d="M8 11V7a4 4 0 0 1 8 0"/><rect x="4" y="11" width="13" height="10" rx="1"/><path d="M10.500 15v2"/></svg></button><i></i>
 <div id="cm"><select id="map" title="Heatmap colours" aria-label="Heatmap colours"><option value="0">Classic</option><option value="1">Greyscale</option><option value="2">Fire</option></select><input id="heat" type="range" min="0.3" max="3" step="0.1" value="1" title="Heatmap contrast" aria-label="Heatmap contrast"></div>
 </nav>
-<div id="tabs"><button id="add" type="button" title="Add a coin" aria-label="Add a coin">+</button><input id="sym" type="text" list="syms" spellcheck="false" autocomplete="off" placeholder="Coin" aria-label="Coin"><datalist id="syms"></datalist></div>
+<div id="tabs"><button id="add" type="button" title="Add a coin or stock" aria-label="Add a coin or stock">+</button><select id="ex" title="Data source" aria-label="Data source"><option value="bn">Binance</option><option value="bx">BingX</option></select><input id="sym" type="text" list="syms" spellcheck="false" autocomplete="off" placeholder="Coin" aria-label="Coin"><datalist id="syms"></datalist></div>
 <div id="vis"></div>
 <header id="set">
 <label>Window <select id="win"><option value="60">1 min</option><option value="300">5 min</option><option value="900" selected>15 min</option><option value="1800">30 min</option><option value="3600">1 hour</option><option value="7200">2 hours</option><option id="cust" hidden></option></select></label>
@@ -64,6 +64,8 @@ let F='16px '+MONO,runK=null,runV=0,curR=0,anchor=0,offA=0,refit=true,glide=0,op
 let ui={tip:1,cross:1,lock:0,link:0,heat:1,dots:1,bars:1,lines:1,marks:1},mode2='',box=null,hold={},zq=0,zx=0,marks=[],F0=.38,fut=F0,skew=-1e15,img={},liveC=null,liveAt=0,winF=900,endT=null,auto=true,cen=0,span=0,mouse=null,drag=null,vmax=1,vcut=0,vmaxAt=0,L={},big=[];
 const J=(k,d)=>{try{return JSON.parse(store(k))||d}catch(e){return d}};
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem('flow.'+k);localStorage.setItem('flow.'+k,v)}catch(e){return null}};
+// BingX symbols are stored as "BX:<code>". Its stock perpetuals use codes such as NCSKUUUU2USD-USDT.
+const isBx=s=>s.startsWith('BX:'),nameOf=s=>isBx(s)?s.slice(3).replace(/^NCSK(.+)2USD-USDT$/,'$1').replace(/-(USDT|USDC)$/,'$1'):s,BXURL='wss://open-api-swap.bingx.com/swap-market';
 const nice=x=>{const p=Math.pow(10,Math.floor(Math.log10(x)));for(const m of[1,2,5,10])if(m*p>=x*0.999)return m*p};
 const bi=p=>Math.floor(p/bucket+1e-7);
 const ci=p=>Math.ceil(p/bucket-1e-7),fi=p=>Math.round(p/bucket*10);
@@ -106,17 +108,48 @@ function column(){
   return{o,a,bb,ba};
 }
 const put=(m,l)=>{for(const x of l){const p=+x[0],q=+x[1];if(q)m.set(p,q);else m.delete(p)}};
+const record=q=>{if(depth.t&&q>depth.t){const h=column();if(h&&!heatFrom)heatFrom=depth.t/2;for(let k=Math.max(depth.t,q-120);k<q;k++){const s=sec(Math.floor(k/2)),z=k%2?'h':'g';if(!s[z])s[z]=h}if(h)pend.push([[depth.t,sym],{s:sym,n:Math.min(120,q-depth.t),b:bucket,o:h.o,a:h.a,bb:h.bb,ba:h.ba}])}};
+const trim=()=>{if(S.size>KEEP)while(firstSec<curSec-KEEP+60){const s=S.get(firstSec);if(s){base+=s.b-s.s;S.delete(firstSec)}firstSec++}};
+// BingX sends the best 100 levels per side as a full snapshot, so there is nothing to resync or top up.
+let early=[];
+function bxDepth(j){
+  const B=j.data.bids||[],A=j.data.asks||[],ts=+j.ts||Date.now();if(!B.length||!A.length)return;
+  depthAt=Date.now();lag=depthAt-ts;skew=Math.max(skew,-lag);
+  const t=Math.floor(ts/1000),q=Math.floor(ts/500);if(q<depth.t)return;
+  if(synced)record(q);
+  const px=x=>x.map(e=>+e[0]).sort((a,b)=>a-b),pb=px(B),pa=px(A);
+  if(!bucket){let k=1/0;for(const l of[pb,pa])for(let i=1;i<l.length;i++)if(l[i]>l[i-1])k=Math.min(k,l[i]-l[i-1]);bucket=nice(pa[0]*1e-4);if(k>bucket*1.01&&k<1/0)bucket=nice(k)}
+  bids=new Map;asks=new Map;put(bids,B);put(asks,A);cover=[pb[0],pa[pa.length-1]];
+  // until the first trade arrives, the middle of the book stands in for the last price
+  if(!last){last=(pb[pb.length-1]+pa[0])/2;lastQ=0}
+  sec(t);if(t>curSec)curSec=t;if(!anchor)anchor=t;depth.t=q;synced=true;
+  const l=early;early=[];l.forEach(bxTrade);trim();
+}
+function bxTrade(d){
+  if(!synced){if(early.length<5000)early.push(d);return}
+  if(+d.t<=lastId)return;trade(+d.t,+d.p,+d.q,+d.T,d.m===true);
+}
+function bxOn(j,me){
+  if(j.code&&j.code!==0){note='BingX refused '+nameOf(sym)+': '+(j.msg||j.code);return}
+  if(!j.dataType||!j.data)return;
+  if(j.dataType.includes('@depth'))bxDepth(j);else for(const d of[].concat(j.data))bxTrade(d);
+}
+// Asks BingX which of these codes it streams.
+const bxCheck=codes=>new Promise(res=>{const ok=[];let n=0,w;const end=()=>{clearTimeout(k);w.onclose=null;w.close();res(n?codes.filter(c=>ok.includes(c)):null)},k=setTimeout(end,6000);
+  w=new WebSocket(BXURL);w.binaryType='arraybuffer';w.onclose=end;w.onopen=()=>codes.forEach(c=>w.send(JSON.stringify({id:c,reqType:'sub',dataType:c+'@trade'})));
+  w.onmessage=async m=>{const x=await gun(m.data);if(x==='Ping')return w.send('Pong');const j=JSON.parse(x);if(!codes.includes(j.id))return;n++;if(j.code===0)ok.push(j.id);if(n===codes.length)end()}});
+const gun=d=>typeof d==='string'?d:new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 function depth(d,me){
   depthAt=Date.now();lag=depthAt-d.E;skew=Math.max(skew,-lag);
   if(!synced){buf.push(d);if(buf.length>600)buf.shift();return}
   if(d.pu!==lastU){resync(me);buf.push(d);return}
   const t=Math.floor(d.E/1000);
   const q=Math.floor(d.E/500);
-  if(depth.t&&q>depth.t){const h=column();if(h&&!heatFrom)heatFrom=depth.t/2;for(let k=Math.max(depth.t,q-120);k<q;k++){const s=sec(Math.floor(k/2)),z=k%2?'h':'g';if(!s[z])s[z]=h}if(h)pend.push([[depth.t,sym],{s:sym,n:Math.min(120,q-depth.t),b:bucket,o:h.o,a:h.a,bb:h.bb,ba:h.ba}])}
+  record(q);
   if(t>curSec)curSec=t;
   if(touched)for(const l of[d.b,d.a])for(const x of l)touched.add(+x[0]);
   if(!anchor)anchor=t;depth.t=q;put(bids,d.b);put(asks,d.a);lastU=d.u;
-  if(S.size>KEEP)while(firstSec<curSec-KEEP+60){const s=S.get(firstSec);if(s){base+=s.b-s.s;S.delete(firstSec)}firstSec++}
+  trim();
 }
 // The recorded order book is kept in this browser for 2 hours, so a reload doesn't empty the heatmap.
 let pend=[];const idb=new Promise(r=>{try{const q=indexedDB.open('flow',1);q.onupgradeneeded=()=>q.result.createObjectStore('cols');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
@@ -148,26 +181,30 @@ async function resync(me){
 // Binance only streams changes, so levels beyond the first snapshot are topped up as price moves.
 let touched=null;
 async function widen(){
-  if(!synced||!cover||touched)return;const me=gen,m=touched=new Set;
+  if(isBx(sym)||!synced||!cover||touched)return;const me=gen,m=touched=new Set;
   try{const r=await fetch(REST+'depth?symbol='+sym+'&limit=1000');if(!r.ok)return;const j=await r.json();
     if(me!==gen||!synced||touched!==m)return;
     for(const z of[[bids,j.bids],[asks,j.asks]])for(const x of z[1]){const p=+x[0];if((p<cover[0]||p>cover[1])&&!z[0].has(p)&&!m.has(p))z[0].set(p,+x[1])}
     const lo=+j.bids[j.bids.length-1][0],hi=+j.asks[j.asks.length-1][0];if(lo<=cover[1]&&hi>=cover[0])cover=[Math.min(lo,cover[0]),Math.max(hi,cover[1])];
   }catch(e){}finally{if(touched===m)touched=null}
 }
-function socket(url,me,on,onclose){
+function socket(url,me,on,onclose,subs){
   let w,tries=0,dead=false;
-  const go=()=>{if(dead||me!==gen)return;w=new WebSocket(url);w.onmessage=m=>{if(me!==gen)return;tries=0;on(JSON.parse(m.data).data)};
+  const go=()=>{if(dead||me!==gen)return;const c=w=new WebSocket(url);
+    if(subs){let q=Promise.resolve();c.binaryType='arraybuffer';c.onopen=()=>subs.forEach(d=>c.send(JSON.stringify({id:d,reqType:'sub',dataType:d})));
+      c.onmessage=m=>{q=q.then(()=>gun(m.data)).then(x=>{if(me!==gen||c!==w)return;tries=0;if(x==='Ping')c.send('Pong');else on(JSON.parse(x))}).catch(e=>console.warn('BingX message',e))}}
+    else c.onmessage=m=>{if(me!==gen)return;tries=0;on(JSON.parse(m.data).data)};
     w.onclose=()=>{if(dead||me!==gen)return;onclose&&onclose();setTimeout(go,Math.min(15000,800*Math.pow(2,tries++)))}};
   go();return{kill(){dead=true;w&&w.close()},bounce(){w&&w.close()}};
 }
 function tabs(){let l=J('tabs',[]);if(!l.includes(sym)){l.push(sym);store('tabs',JSON.stringify(l))}
-  document.querySelectorAll('#tabs div').forEach(e=>e.remove());for(const s of l){const d=document.createElement('div'),x=document.createElement('button');d.className=s===sym?'on':'';d.append(s.replace(/(USDT|USDC)$/,'-$1')+':PERP@BINANCE',x);x.textContent='\u00d7';x.title='Close';x.setAttribute('aria-label','Close '+s);
+  document.querySelectorAll('#tabs div').forEach(e=>e.remove());for(const s of l){const d=document.createElement('div'),x=document.createElement('button');d.className=s===sym?'on':'';d.append(nameOf(s).replace(/(USDT|USDC)$/,'-$1')+':PERP@'+(isBx(s)?'BINGX':'BINANCE'),x);x.textContent='\u00d7';x.title='Close';x.setAttribute('aria-label','Close '+nameOf(s));
     d.onclick=()=>s!==sym&&start(s);x.onclick=e=>{e.stopPropagation();l=l.filter(y=>y!==s);if(!l.length)return;store('tabs',JSON.stringify(l));s===sym?start(l[l.length-1]):tabs()};$('add').before(d)}}
 function start(s){
-  socks.forEach(x=>x.kill());const me=++gen;sym=s;store('sym',s);marks=J('marks.'+s,[]);$('sym').classList.remove('on');tabs();$('sym').value=s;document.title=s+' order flow';
-  S=new Map;bids=new Map;asks=new Map;svp=new Map;big=[];buf=[];synced=false;bucket=0;curSec=0;firstSec=null;base=0;svpFrom=0;lastId=-1;last=0;cover=null;note='';hold={};zq=0;runK=null;runV=0;anchor=offA=0;refit=true;glide=priceSet=0;openAt=Date.now();$('nm').textContent=s+' perp';auto=true;endT=null;fut=F0;img={};liveC=null;cen=span=0;depthAt=Date.now();depth.t=0;
+  socks.forEach(x=>x.kill());const me=++gen;sym=s;store('sym',s);marks=J('marks.'+s,[]);adder(0);tabs();$('sym').value=nameOf(s);document.title=nameOf(s)+' order flow';early=[];
+  S=new Map;bids=new Map;asks=new Map;svp=new Map;big=[];buf=[];synced=false;bucket=0;curSec=0;firstSec=null;base=0;svpFrom=0;lastId=-1;last=0;cover=null;note='';hold={};zq=0;runK=null;runV=0;anchor=offA=0;refit=true;glide=priceSet=0;openAt=Date.now();$('nm').textContent=isBx(s)?nameOf(s)+' perp on BingX'+(/^BX:NCSK/.test(s)?' (not the stock exchange book)':''):s+' perp';auto=true;endT=null;fut=F0;img={};liveC=null;cen=span=0;depthAt=Date.now();depth.t=0;
   const lo=s.toLowerCase();let nextId=null;heatFrom=0;
+  if(isBx(s)){const c=s.slice(3);socks=[socket(BXURL,me,j=>bxOn(j,me),()=>{synced=false;depth.t=0},[c+'@depth100@500ms',c+'@trade'])];restore(me,s);return}
   socks=[socket('wss://fstream.binance.com/public/stream?streams='+lo+'@depth@100ms',me,d=>depth(d,me),()=>{synced=false;resync(me)}),
     socket('wss://fstream.binance.com/market/stream?streams='+lo+'@aggTrade',me,d=>onTrade(d))];
   const onTrade=d=>{
@@ -191,14 +228,14 @@ function draw(){
   if(cv.width!==Math.round(W*dp)||cv.height!==Math.round(H*dp)){cv.width=Math.round(W*dp);cv.height=Math.round(H*dp)}
   g.setTransform(dp,0,0,dp,0,0);g.fillStyle='#171d20';g.fillRect(0,0,W,H);
   const small=W<800,cw=small?52:Math.min(126,W*.075),top=26,mh=Math.round((H-top)*.63),bot=top+mh,ax=(g.font=small?'13px '+MONO:(F=(W>=1200?18:16)+'px '+MONO),Math.max(56,g.measureText(fp(Math.round(last/bucket)*bucket||0)).width+16)),px=W-ax-cw*2,pps=px*(1-F0)/winF,f2=small?'13px '+MONO:F;
-  if(!bucket||!last){txt('Loading '+sym+' from Binance',W/2,H/2,'#b4c0c4','center','15px Roboto,system-ui,sans-serif');return}
+  if(!bucket||!last){txt('Loading '+nameOf(sym)+' from '+(isBx(sym)?'BingX':'Binance'),W/2,H/2,'#b4c0c4','center','15px Roboto,system-ui,sans-serif');return}
   // live clock runs on exchange time, so the chart slides smoothly between updates
   const now=Math.max(curSec,Math.min(curSec+1,(Date.now()+skew)/1000)),rt=endT||now+fut*px/pps,X=t=>px-(rt-t)*pps,nowX=X(now),t0=Math.floor(rt-px/pps),tE=Math.min(curSec+1,Math.ceil(rt)),nx=Math.min(px,nowX);
   if(!liveC||Date.now()-liveAt>100){liveC=column();liveAt=Date.now()}const live=synced?liveC:null;
   let lo=1/0,hi=-1/0;for(let t=Math.max(t0,firstSec);t<tE;t++){const s=S.get(t);if(s){if(s.lo<lo)lo=s.lo;if(s.hi>hi)hi=s.hi}}
   if(lo>hi)lo=hi=last;
   // the price scale stays put; it only glides when price nears the edge
-  if(refit||!priceSet&&auto&&Date.now()-openAt<6000){span=Math.max(last*.009,(hi-lo)*1.4);cen=endT?(lo+hi)/2:Math.max(last-span*.3,Math.min(last+span*.3,(lo+hi)/2));refit=false}
+  if(refit||!priceSet&&auto&&Date.now()-openAt<6000){span=Math.max(last*.009,(hi-lo)*1.4,isBx(sym)?bucket*40:0);cen=endT?(lo+hi)/2:Math.max(last-span*.3,Math.min(last+span*.3,(lo+hi)/2));refit=false}
   if(auto){const ref=endT?(lo+hi)/2:last;if(Math.abs(ref-cen)>span*.38)glide=1;if(glide){cen+=(ref-cen)*.1;if(Math.abs(ref-cen)<span*.08)glide=0}}
   const pt=cen+span/2,pb=cen-span/2,Y=p=>top+(pt-p)/span*mh;
   const need=+$('rows').value,m=[1,2,4,5,10,20,40,50,100,200,400].find(m=>m*bucket/span*mh>=need&&Math.abs(nice(m*bucket)/(m*bucket)-1)<.01)||400,R=m*bucket,rh=R/span*mh,j0=Math.floor(pb/R),j1=Math.ceil(pt/R),nr=j1-j0+1,RY=j=>Y((j+.5)*R);
@@ -291,9 +328,9 @@ function draw(){
 }
 function status(){
   const age=Date.now()-depthAt,s=$('st'),live=synced&&age<8000;
-  s.className=live?'ok':age>20000?'bad':'wait';s.textContent=live?'Data: live':age>20000?'Data: stalled, reconnecting':synced?'No book update for '+Math.round(age/1000)+' s':'Syncing order book';
+  s.className=live?'ok':age>20000?'bad':'wait';s.textContent=live?'Data: live':age>20000?isBx(sym)?'No book data: market closed or feed down':'Data: stalled, reconnecting':synced?'No book update for '+Math.round(age/1000)+' s':'Syncing order book';
   $('lag').textContent=live&&lag>=0&&lag<60000?lag+' ms':'';
-  $('err').textContent=note;$('cov').textContent=note||(cover&&bucket?'Book complete '+fp(cover[0])+' to '+fp(cover[1])+', farther levels are partial':'');
+  $('err').textContent=note;$('cov').textContent=note||(cover&&bucket?'Book complete '+fp(cover[0])+' to '+fp(cover[1])+', farther levels '+(isBx(sym)?'are not sent by BingX':'are partial'):'');
   if(age>30000){depthAt=Date.now()-15000;socks[0]&&socks[0].bounce()}
 }
 let lastDraw=0;const loop=t=>{if(t-lastDraw>38){lastDraw=t;if(Math.abs(zq)>.002){const s=Math.abs(zq)<.01?zq:zq*.3;zq-=s;zoomTime(Math.exp(s),zx)}try{draw()}catch(e){console.error('flow draw',e)}}requestAnimationFrame(loop)};
@@ -316,7 +353,7 @@ for(const x of['pointerup','pointercancel'])cv.addEventListener(x,()=>{if(drag)t
 // Right edge of the view: past the live line it widens the future area, before it the chart holds still.
 const setEnd=t=>{if(t>L.now){fut=Math.min(.85,(t-L.now)*L.pps/L.px);if(Math.abs(fut-F0)<.012)fut=F0;endT=null}else endT=Math.max(firstSec+Math.min(10,curSec-firstSec),t);vmaxAt=0};
 const setWin=v=>{winF=Math.max(20,Math.min(7200,v||900));const w=Math.round(winF),o=[...$('win').options].find(o=>o.id!=='cust'&&+o.value===w);if(o)$('win').value=o.value;else{const c=$('cust'),q=Math.floor(w/60);c.value=w;c.textContent=w<60?w+' sec':q<60?q+' min'+(w%60&&q<10?' '+w%60+' s':''):(w/3600).toFixed(1)+' hours';c.selected=true}store('zoom',w);vmaxAt=0};
-const zoomPrice=(f,my)=>{if(ui.lock)return;const y=auto&&!endT||my===undefined?(L.pt-last)/span*L.mh:my-L.top,p=L.pt-y/L.mh*span,s=Math.max(bucket*15,Math.min(last*.055,span*f));priceSet=1;glide=0;span=s;cen=p+y/L.mh*s-s/2;vmaxAt=0};
+const zoomPrice=(f,my)=>{if(ui.lock)return;const y=auto&&!endT||my===undefined?(L.pt-last)/span*L.mh:my-L.top,p=L.pt-y/L.mh*span,s=Math.max(bucket*15,Math.min(Math.max(last*.055,isBx(sym)?bucket*120:0),span*f));priceSet=1;glide=0;span=s;cen=p+y/L.mh*s-s/2;vmaxAt=0};
 const zoomTime=(f,mx)=>{if(ui.lock)return;const a=(L.px-(mx===undefined?L.px/2:mx))/L.pps,w0=winF;setWin(winF*f);if(endT)endT=Math.min(L.now,endT+a*(winF/w0-1));tell()};
 const chan=self.BroadcastChannel?new BroadcastChannel('flow'):null,tell=()=>{if(ui.link&&chan)chan.postMessage({w:winF,e:endT})};
 if(chan)chan.onmessage=e=>{if(ui.link&&L.mh){setWin(e.data.w);endT=e.data.e}};
@@ -333,7 +370,7 @@ cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){fing.set(e.poi
 cv.addEventListener('pointermove',e=>{if(!fing.has(e.pointerId))return;fing.set(e.pointerId,[e.clientX,e.clientY]);if(fing.size!==2)return;drag=null;const [a,b]=[...fing.values()],n=[Math.max(40,Math.abs(a[0]-b[0])),Math.max(40,Math.abs(a[1]-b[1]))];if(gap){if(n[0]!==gap[0])zoomTime(gap[0]/n[0]);if(n[1]!==gap[1])zoomPrice(gap[1]/n[1])}gap=n});
 for(const x of['pointerup','pointercancel'])cv.addEventListener(x,e=>{fing.delete(e.pointerId);gap=null});
 // if the browser opened an old saved copy of this page, load the current one
-const VER='11';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
+const VER='12';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
 Object.assign(ui,J('ui',{}));
 const setMode=m=>{mode2=m;$('bBox').classList.toggle('on',m==='box');$('bPen').classList.toggle('on',m==='pen')},DN={c:'grouped volume',b:'big prints only',o:'off'};
 const paint=()=>{for(const [b,k] of[['bTip','tip'],['bCross','cross'],['bLink','link'],['lock','lock']]){$(b).classList.toggle('on',!!ui[k]);$(b).setAttribute('aria-pressed',!!ui[k])}$('shk').setAttribute('d',ui.lock?'M6.500 11V7a4 4 0 0 1 8 0v4':'M12 11V6a4 4 0 0 1 8 0v2');$('lock').title=ui.lock?'Locked: click to unlock the chart':'Lock the chart so it can\'t be moved or zoomed';$('bDot').title='Dots: '+DN[$('dots').value]+' (click to change)';store('ui',JSON.stringify(ui))};
@@ -342,19 +379,27 @@ $('bBox').onclick=()=>setMode(mode2==='box'?'':'box');$('bPen').onclick=()=>setM
 $('bSet').onclick=()=>$('set').classList.toggle('on');
 $('bDot').onclick=()=>{const l=['c','b','o'];$('dots').value=l[(l.indexOf($('dots').value)+1)%3];$('dots').dispatchEvent(new Event('input'));paint()};$('dots').addEventListener('input',()=>paint());
 $('bTime').onclick=()=>{const l=[60,300,900,1800,3600,7200];setWin(l.find(x=>x>winF+1)||60);tell()};
-$('bPic').onclick=()=>{draw();cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=sym+'-'+hm(Date.now()/1000,1).replace(/:/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)})};
+$('bPic').onclick=()=>{draw();cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=nameOf(sym)+'-'+hm(Date.now()/1000,1).replace(/:/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)})};
 for(const [k,n] of[['heat','Heatmap'],['dots','Volume dots'],['bars','Volume bars'],['lines','Bid and ask lines'],['marks','Drawn price lines']]){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=!!ui[k];c.onchange=()=>{ui[k]=c.checked?1:0;paint()};l.append(c,n);$('vis').append(l)}
 $('bEye').onclick=()=>{$('vis').style.left=Math.min(innerWidth-220,$('bEye').getBoundingClientRect().left)+'px';$('vis').classList.toggle('on')};
-$('add').onclick=()=>{const i=$('sym');i.classList.toggle('on');i.value='';i.focus()};
+const adder=on=>{for(const k of['sym','ex'])$(k).classList.toggle('on',!!on)},exSet=()=>{const b=$('ex').value==='bx';$('sym').placeholder=b?'UUUU, BTC':'Coin';b?$('sym').removeAttribute('list'):$('sym').setAttribute('list','syms');store('ex',$('ex').value)};
+$('ex').value=store('ex')||'bx';exSet();$('ex').onchange=()=>{exSet();$('sym').focus()};
+$('add').onclick=()=>{const i=$('sym');adder(!i.classList.contains('on'));i.value='';i.focus()};
 $('gear').onclick=()=>$('set').classList.toggle('on');
 const live0=()=>{hold={};zq=0;auto=true;endT=null;fut=F0;refit=true;priceSet=0;vmaxAt=0};$('fit').onclick=live0;cv.ondblclick=live0;
 setWin(+store('zoom')||1800);$('win').addEventListener('input',()=>{hold={};zq=0});$('win').addEventListener('input',()=>setWin(+$('win').value));
 for(const k of['dots','heat','rows','gauge','dim','dsz','map']){const v=store(k);if(v&&(/heat|dim|dsz/.test(k)||[...$(k).options].some(o=>o.value===v)))$(k).value=v;$(k).addEventListener('input',()=>{store(k,$(k).value);vmaxAt=0})}
 setMap();$('map').addEventListener('input',setMap);paint();
 let known=null;
-$('sym').addEventListener('change',()=>{let s=$('sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(!s)return;if(known&&!known.has(s)&&known.has(s+'USDT'))s+='USDT';if(known&&!known.has(s)){note=s+' is not a Binance perpetual';$('sym').value=sym;return}if(s!==sym)start(s);else $('sym').classList.remove('on')});
-$('sym').addEventListener('blur',()=>setTimeout(()=>$('sym').classList.remove('on'),150));
+// BingX: accepts a ticker (UUUU, BTC) or a full code, and checks it with BingX before opening.
+const addBx=async()=>{const v=$('sym').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'');if(!v)return;const t=v.replace(/-?USDT$/,''),l=/^NCSK.+-USDT$/.test(v)?[v]:[t+'-USDT','NCSK'+t+'2USD-USDT'];note='Checking '+t+' on BingX';
+  let ok;try{ok=await bxCheck(l)}catch(e){ok=null}
+  if(!ok){note='BingX did not answer, try again';return}if(!ok.length){note=t+' is not on BingX';return}
+  note='';if('BX:'+ok[0]!==sym)start('BX:'+ok[0]);else adder(0);if(ok[1])note='Opened the '+t+' coin. For the stock, add '+ok[1]};
+$('sym').addEventListener('change',()=>{if($('ex').value==='bx'){addBx();return}let s=$('sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(!s)return;if(known&&!known.has(s)&&known.has(s+'USDT'))s+='USDT';if(known&&!known.has(s)){note=s+' is not a Binance perpetual';$('sym').value=nameOf(sym);return}if(s!==sym)start(s);else adder(0)});
+for(const k of['sym','ex'])$(k).addEventListener('blur',()=>setTimeout(()=>{if(![$('sym'),$('ex')].includes(document.activeElement))adder(0)},150));
 fetch(REST+'ticker/bookTicker').then(r=>r.json()).then(a=>{known=new Set(a.map(x=>x.symbol));for(const s of[...known].filter(s=>/^[A-Z0-9]+$/.test(s)).sort()){const o=document.createElement('option');o.value=s;$('syms').append(o)}}).catch(()=>{});
+if(!store('bx1')){store('bx1','1');const l=J('tabs',[store('sym')||'BTCUSDT']),u='BX:NCSKUUUU2USD-USDT';if(!l.includes(u))l.push(u);store('tabs',JSON.stringify(l));store('sym',u)}
 start(store('sym')||'BTCUSDT');setInterval(status,500);setInterval(widen,20000);setInterval(flush,3000);addEventListener('pagehide',flush);requestAnimationFrame(loop);
 }
 </script></body></html>
