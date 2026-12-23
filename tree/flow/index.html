@@ -17,6 +17,7 @@ button{cursor:pointer}button:hover{border-color:#8aa0aa}:focus-visible{outline:2
 #st{font-weight:600}#st.ok{color:#2ecc71}#st.bad{color:#ff6a55}#st.wait{color:#e3b341}body{position:relative}footer{justify-content:flex-end;gap:24px;color:#fff;font-weight:500}
 header{position:absolute;right:12px;bottom:40px;z-index:3;display:none;flex-direction:column;align-items:stretch;gap:8px;width:290px;padding:14px;border:1px solid #43525a;border-radius:6px;box-shadow:0 8px 30px #000a}header.on{display:flex}
 header label{justify-content:space-between}header span{color:#b4c0c4;font-size:13px}
+#tz{position:absolute;display:flex;gap:4px}#tz button{width:34px;height:30px;padding:0;font-size:20px;line-height:26px;background:#263137}
 #gear{position:absolute;padding:0;width:36px;height:36px;border:0;background:none;font-size:27px;line-height:36px;color:#dfe6e8}
 #fit{position:absolute;width:48px;height:48px;padding:12px;border:0;border-radius:50%;background:#0d1214b0;}#fit svg{display:block;width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2}
 </style></head><body>
@@ -28,7 +29,7 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 <label>Heat <input id="heat" type="range" min="0.3" max="3" step="0.1" value="1"></label>
 <label>CVD <select id="gauge"><option value="c">Circle</option><option value="v">V bar</option><option value="h">H bar</option><option value="t">Text</option></select></label>
 <span id="cvdn"></span><span id="cov"></span><span id="lag"></span><span>Scroll: zoom time. Over the prices: zoom price. Drag: move. Double-click: reset.</span></header>
-<div id="wrap"><canvas id="c" aria-label="Order book heatmap, trades, resting orders, volume profile and cumulative volume delta"></canvas><button id="gear" type="button" title="Settings" aria-label="Settings">&#9881;&#xFE0E;</button><div id="tip"></div><button id="fit" type="button" title="Back to live" aria-label="Back to live"><svg viewBox="0 0 24 24"><path d="M5 4l12 8-12 8zM20 4v16"/></svg></button></div>
+<div id="wrap"><canvas id="c" aria-label="Order book heatmap, trades, resting orders, volume profile and cumulative volume delta"></canvas><button id="gear" type="button" title="Settings" aria-label="Settings">&#9881;&#xFE0E;</button><div id="tz"><button id="tm" type="button" title="Zoom time out" aria-label="Zoom time out">&minus;</button><button id="tp" type="button" title="Zoom time in" aria-label="Zoom time in">+</button></div><div id="tip"></div><button id="fit" type="button" title="Back to live" aria-label="Back to live"><svg viewBox="0 0 24 24"><path d="M5 4l12 8-12 8zM20 4v16"/></svg></button></div>
 <footer><span id="err"></span><span id="nm"></span><span id="st" class="wait">Connecting</span><span>View only</span></footer>
 <script>
 {
@@ -246,7 +247,7 @@ function draw(){
   if(gm==='c'){const q=Math.max(30,Math.min(ch*.38,(W-px)*.29)),y=ct+ch*.44,a0=Math.PI*.75,a1=Math.PI*2.25,am=Math.PI*1.5,mx=Math.max(Math.abs(cl),Math.abs(cH));g.lineWidth=7;g.lineCap='round';g.strokeStyle='#26323a';g.beginPath();g.arc(gx,y,q,a0,a1);g.stroke();const a=am+c/mx*(a1-am);g.strokeStyle=cc;g.beginPath();g.arc(gx,y,q,Math.min(am,a),Math.max(am,a));g.stroke();g.lineCap='butt';txt('CVD',gx,y-14,cc,'center',sm1);txt(fq(c),gx,y+10,'#fff','center',big1)}
   if(gm==='t'){txt('CVD',gx,ct+ch*.4-16,cc,'center',sm1);txt(fq(c),gx,ct+ch*.4+14,'#fff','center','600 30px Roboto,system-ui,sans-serif')}
   // back-to-live button and crosshair
-  const fb=$('fit');fb.style.left=Math.min(px-60,Math.max(8,px*(1-F0)-150))+'px';fb.style.top=bot-155+'px';$('gear').style.left=px+4+'px';$('gear').style.top=bot+24+'px';
+  const fb=$('fit');fb.style.left=Math.min(px-60,Math.max(8,px*(1-F0)-150))+'px';fb.style.top=bot-155+'px';$('tz').style.left=px-80+'px';$('tz').style.top=bot+28+'px';$('gear').style.left=px+4+'px';$('gear').style.top=bot+24+'px';
   const tip=$('tip');if(mouse&&!drag&&mouse.x<px&&mouse.y>top){const t=rt-(px-mouse.x)/pps,on=mouse.y<bot;
     g.lineWidth=1;g.strokeStyle='#fff';g.beginPath();g.moveTo(Math.round(mouse.x)+.5,top);g.lineTo(Math.round(mouse.x)+.5,H);const yy=Math.round(mouse.y)+.5;g.moveTo(0,yy);g.lineTo(on?W:px,yy);g.stroke();
     const s=hm(t,1),x=Math.max(50,Math.min(px-50,mouse.x));g.fillStyle='#171d20';g.fillRect(x-52,bot,104,22);g.strokeStyle='#dfe6e8';g.strokeRect(x-51.5,bot+.5,103,21);txt(s,x,bot+11,'#fff','center',F);
@@ -281,9 +282,17 @@ const setEnd=t=>{if(t>L.now){fut=Math.min(.85,(t-L.now)*L.pps/L.px);if(Math.abs(
 const setWin=v=>{winF=Math.max(20,Math.min(7200,v||900));const w=Math.round(winF),o=[...$('win').options].find(o=>o.id!=='cust'&&+o.value===w);if(o)$('win').value=o.value;else{const c=$('cust'),q=Math.floor(w/60);c.value=w;c.textContent=w<60?w+' sec':q<60?q+' min'+(w%60&&q<10?' '+w%60+' s':''):(w/3600).toFixed(1)+' hours';c.selected=true}store('zoom',w);vmaxAt=0};
 const zoomPrice=(f,my)=>{const y=auto&&!endT||my===undefined?(L.pt-last)/span*L.mh:my-L.top,p=L.pt-y/L.mh*span,s=Math.max(bucket*15,Math.min(last*.055,span*f));priceSet=1;glide=0;span=s;cen=p+y/L.mh*s-s/2;vmaxAt=0};
 const zoomTime=(f,mx)=>{const a=(L.px-(mx===undefined?L.px/2:mx))/L.pps,w0=winF;setWin(winF*f);if(endT)endT=Math.min(L.now,endT+a*(winF/w0-1))};
-$('wrap').addEventListener('wheel',e=>{e.preventDefault();if(!L.mh)return;const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,pinch=e.ctrlKey&&Math.abs(e.deltaY)<50&&!e.deltaMode,d=(e.deltaY||e.deltaX)*(e.deltaMode===1?33:e.deltaMode?400:1),f=Math.exp(Math.max(-.35,Math.min(.35,d*(pinch?.012:.002))));
-  if(e.shiftKey||mx>L.px&&my<L.bot)zoomPrice(f,my);else{zoomTime(f,Math.min(mx,L.px));if(e.ctrlKey)zoomPrice(f,my)}},{passive:false});
+$('wrap').addEventListener('wheel',e=>{e.preventDefault();if(!L.mh)return;const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,pinch=e.ctrlKey&&Math.abs(e.deltaY)<50&&!e.deltaMode,d=(e.deltaY||e.deltaX)*(e.deltaMode===1?33:e.deltaMode?400:1),f=Math.exp(Math.max(-.35,Math.min(.35,d*(pinch?.012:.003))));
+  if(!e.shiftKey&&mx>L.px&&my<L.bot)zoomPrice(f,my);else{zoomTime(f,Math.min(mx,L.px));if(e.ctrlKey)zoomPrice(f,my)}},{passive:false});
 addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName)||!L.mh)return;const k=e.key;if(k==='+'||k==='=')zoomTime(.8);else if(k==='-')zoomTime(1.25);else if(k==='Escape')$('set').classList.remove('on')});
+$('tp').onclick=()=>zoomTime(.75);$('tm').onclick=()=>zoomTime(1/.75);
+// two fingers on a touchscreen: spread sideways for time, up and down for price
+const fing=new Map;let gap=null;
+cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){fing.set(e.pointerId,[e.clientX,e.clientY]);gap=null;if(fing.size>1)drag=null}});
+cv.addEventListener('pointermove',e=>{if(!fing.has(e.pointerId))return;fing.set(e.pointerId,[e.clientX,e.clientY]);if(fing.size!==2)return;drag=null;const [a,b]=[...fing.values()],n=[Math.max(40,Math.abs(a[0]-b[0])),Math.max(40,Math.abs(a[1]-b[1]))];if(gap){if(n[0]!==gap[0])zoomTime(gap[0]/n[0]);if(n[1]!==gap[1])zoomPrice(gap[1]/n[1])}gap=n});
+for(const x of['pointerup','pointercancel'])cv.addEventListener(x,e=>{fing.delete(e.pointerId);gap=null});
+// if the browser opened an old saved copy of this page, load the current one
+const VER='8';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
 $('gear').onclick=()=>$('set').classList.toggle('on');
 const live0=()=>{auto=true;endT=null;fut=F0;refit=true;priceSet=0;vmaxAt=0};$('fit').onclick=live0;cv.ondblclick=live0;
 setWin(+store('zoom')||1800);$('win').addEventListener('input',()=>setWin(+$('win').value));
