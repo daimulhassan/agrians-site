@@ -75,8 +75,8 @@ function depth(d,me){
   if(!synced){buf.push(d);if(buf.length>600)buf.shift();return}
   if(d.pu!==lastU){resync(me);buf.push(d);return}
   const t=Math.floor(d.E/1000);
-  if(t>curSec){if(depth.t){const s=sec(depth.t);s.h=column();if(s.h&&!heatFrom)heatFrom=depth.t}curSec=t}
-  else if(depth.t&&t>depth.t&&!sec(depth.t).h)sec(depth.t).h=column();
+  if(depth.t&&t>depth.t){const h=column();if(h&&!heatFrom)heatFrom=depth.t;for(let k=Math.max(depth.t,t-60);k<t;k++){const s=sec(k);if(!s.h)s.h=h}}
+  if(t>curSec)curSec=t;
   if(touched)for(const l of[d.b,d.a])for(const x of l)touched.add(+x[0]);
   depth.t=t;put(bids,d.b);put(asks,d.a);lastU=d.u;
   if(S.size>KEEP)while(firstSec<curSec-KEEP+60){const s=S.get(firstSec);if(s){base+=s.b-s.s;S.delete(firstSec)}firstSec++}
@@ -119,9 +119,12 @@ function start(s){
   S=new Map;bids=new Map;asks=new Map;svp=new Map;big=[];buf=[];synced=false;bucket=0;curSec=0;firstSec=null;base=0;svpFrom=0;lastId=-1;last=0;cover=null;note='';auto=true;cen=span=0;depthAt=Date.now();depth.t=0;
   const lo=s.toLowerCase();let nextId=null;heatFrom=0;
   socks=[socket('wss://fstream.binance.com/public/stream?streams='+lo+'@depth@100ms',me,d=>depth(d,me),()=>{synced=false;resync(me)}),
-    socket('wss://fstream.binance.com/market/stream?streams='+lo+'@aggTrade',me,d=>{
+    socket('wss://fstream.binance.com/market/stream?streams='+lo+'@aggTrade',me,d=>onTrade(d))];
+  const onTrade=d=>{
       if(nextId===null)fill(Math.max(0,d.a-30000),d.a,me,30);else if(d.a>nextId)fill(nextId,d.a,me,20);else if(d.a<nextId)return;
-      nextId=d.a+1;trade(d.a,+d.p,+d.q,d.T,d.m)})];
+      nextId=d.a+1;trade(d.a,+d.p,+d.q,d.T,d.m)};
+  // Quiet pairs may not trade for minutes: start from the latest past trade.
+  fetch(REST+'aggTrades?symbol='+s+'&limit=1').then(r=>r.json()).then(a=>{if(me===gen&&nextId===null&&a[0])onTrade(a[0])}).catch(()=>{});
   resync(me);
 }
 const LUT=new Uint32Array(256);{const c=[[0,23,29,32],[.1,18,46,62],[.3,28,88,124],[.5,70,130,158],[.64,170,178,176],[.76,214,172,58],[.88,214,104,34],[1,204,46,26]];
@@ -214,11 +217,11 @@ function draw(){
   $('cvdn').textContent='CVD and SVP since '+hm(svpFrom)+(heatFrom?', heatmap since '+hm(heatFrom):'');
 }
 function status(){
-  const age=Date.now()-depthAt,s=$('st'),live=synced&&age<4000;
-  s.className=live?'ok':age>8000?'bad':'wait';s.textContent=live?'Data: live':age>8000?'Data: stalled, reconnecting':'Syncing order book';
+  const age=Date.now()-depthAt,s=$('st'),live=synced&&age<8000;
+  s.className=live?'ok':age>20000?'bad':'wait';s.textContent=live?'Data: live':age>20000?'Data: stalled, reconnecting':synced?'No book update for '+Math.round(age/1000)+' s':'Syncing order book';
   $('lag').textContent=live&&lag>=0&&lag<60000?lag+' ms':'';
   $('cov').textContent=note||(cover&&bucket?'Book complete '+fp(cover[0])+' to '+fp(cover[1])+', farther levels are partial':'');
-  if(age>12000){depthAt=Date.now()-6000;socks[0]&&socks[0].bounce()}
+  if(age>30000){depthAt=Date.now()-15000;socks[0]&&socks[0].bounce()}
 }
 let lastDraw=0;const loop=t=>{if(t-lastDraw>110){lastDraw=t;try{draw()}catch(e){console.error('flow draw',e)}}requestAnimationFrame(loop)};
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();mouse={x:e.clientX-r.left,y:e.clientY-r.top};if(drag){auto=false;cen=drag.c+(mouse.y-drag.y)/L.mh*span}});
