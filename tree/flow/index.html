@@ -53,7 +53,7 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 <label>Dots <select id="dots"><option value="c">Grouped volume</option><option value="b">Big prints only</option><option value="o">Off</option></select></label>
 <label>Rows <select id="rows"><option value="5">Fine</option><option value="10" selected>Normal</option><option value="24">Thick</option></select></label>
 <label>CVD <select id="gauge"><option value="c">Circle</option><option value="v">V bar</option><option value="h">H bar</option><option value="t">Text</option></select></label>
-<span id="cvdn"></span><span id="cov"></span><span id="lag"></span><span>Scroll: zoom time. Over the prices: zoom price. Drag: move. Double-click: reset.</span></header>
+<span id="cvdn"></span><span id="cov"></span><span id="lag"></span><span>Scroll: stretch sideways. Over the prices: stretch up and down. Drag: move. Double-click: reset.</span></header>
 <div id="wrap"><canvas id="c" aria-label="Order book heatmap, trades, resting orders, volume profile and cumulative volume delta"></canvas><button id="gear" type="button" title="Settings" aria-label="Settings">&#9881;&#xFE0E;</button><div id="tz"><button id="tm" type="button" title="Zoom time out" aria-label="Zoom time out">&minus;</button><button id="tp" type="button" title="Zoom time in" aria-label="Zoom time in">+</button></div><div id="tip"></div><button id="fit" type="button" title="Back to live" aria-label="Back to live"><svg viewBox="0 0 24 24"><path d="M5 4l12 8-12 8zM20 4v16"/></svg></button></div>
 <footer><span id="err"></span><span id="nm"></span><span id="st" class="wait">Connecting</span><span>View only</span></footer>
 <script>
@@ -61,7 +61,7 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),N=600,KEEP=7300,REST='https://fapi.binance.com/fapi/v1/';
 const RED='#ee4f3b',GRN='#2ecc71',MONO='"Courier New",Courier,monospace';
 let F='16px '+MONO,runK=null,runV=0,curR=0,anchor=0,offA=0,refit=true,glide=0,openAt=0,priceSet=0,sym,gen=0,S,bids,asks,synced,lastU,buf,bucket,curSec,firstSec,base,svp,svpFrom,lastId,last,lastQ,lastBuy,depthAt=0,lag=0,cover,note='',socks=[],heatFrom=0;
-let ui={tip:1,cross:1,lock:0,link:0,heat:1,dots:1,bars:1,lines:1,marks:1},mode2='',box=null,marks=[],F0=.38,fut=F0,skew=-1e15,img={},liveC=null,liveAt=0,winF=900,endT=null,auto=true,cen=0,span=0,mouse=null,drag=null,vmax=1,vcut=0,vmaxAt=0,L={},big=[];
+let ui={tip:1,cross:1,lock:0,link:0,heat:1,dots:1,bars:1,lines:1,marks:1},mode2='',box=null,hold={},zq=0,zx=0,marks=[],F0=.38,fut=F0,skew=-1e15,img={},liveC=null,liveAt=0,winF=900,endT=null,auto=true,cen=0,span=0,mouse=null,drag=null,vmax=1,vcut=0,vmaxAt=0,L={},big=[];
 const J=(k,d)=>{try{return JSON.parse(store(k))||d}catch(e){return d}};
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem('flow.'+k);localStorage.setItem('flow.'+k,v)}catch(e){return null}};
 const nice=x=>{const p=Math.pow(10,Math.floor(Math.log10(x)));for(const m of[1,2,5,10])if(m*p>=x*0.999)return m*p};
@@ -166,7 +166,7 @@ function tabs(){let l=J('tabs',[]);if(!l.includes(sym)){l.push(sym);store('tabs'
     d.onclick=()=>s!==sym&&start(s);x.onclick=e=>{e.stopPropagation();l=l.filter(y=>y!==s);if(!l.length)return;store('tabs',JSON.stringify(l));s===sym?start(l[l.length-1]):tabs()};$('add').before(d)}}
 function start(s){
   socks.forEach(x=>x.kill());const me=++gen;sym=s;store('sym',s);marks=J('marks.'+s,[]);$('sym').classList.remove('on');tabs();$('sym').value=s;document.title=s+' order flow';
-  S=new Map;bids=new Map;asks=new Map;svp=new Map;big=[];buf=[];synced=false;bucket=0;curSec=0;firstSec=null;base=0;svpFrom=0;lastId=-1;last=0;cover=null;note='';runK=null;runV=0;anchor=offA=0;refit=true;glide=priceSet=0;openAt=Date.now();$('nm').textContent=s+' perp';auto=true;endT=null;fut=F0;img={};liveC=null;cen=span=0;depthAt=Date.now();depth.t=0;
+  S=new Map;bids=new Map;asks=new Map;svp=new Map;big=[];buf=[];synced=false;bucket=0;curSec=0;firstSec=null;base=0;svpFrom=0;lastId=-1;last=0;cover=null;note='';hold={};zq=0;runK=null;runV=0;anchor=offA=0;refit=true;glide=priceSet=0;openAt=Date.now();$('nm').textContent=s+' perp';auto=true;endT=null;fut=F0;img={};liveC=null;cen=span=0;depthAt=Date.now();depth.t=0;
   const lo=s.toLowerCase();let nextId=null;heatFrom=0;
   socks=[socket('wss://fstream.binance.com/public/stream?streams='+lo+'@depth@100ms',me,d=>depth(d,me),()=>{synced=false;resync(me)}),
     socket('wss://fstream.binance.com/market/stream?streams='+lo+'@aggTrade',me,d=>onTrade(d))];
@@ -219,9 +219,9 @@ function draw(){
   const gs=[5,10,15,30,60,120,300,900,1800].find(s=>s*pps>=(small?80:190))||3600,ct=bot+26,cb=H-6,ch=cb-ct;
   const vgrid=(a,b,c)=>{g.strokeStyle=c;g.lineWidth=3;g.setLineDash([3,4]);for(let t=Math.ceil(t0/gs)*gs;t<rt;t+=gs){const x=Math.round(X(t));g.beginPath();g.moveTo(x,a);g.lineTo(x,b);g.stroke()}g.setLineDash([])};
   vgrid(top,bot,'#7d898c');
-  const group=w=>{const gw=[1,2,5,10,15,20,30,60,120,180,300,600].find(s=>s*pps>=w)||600,G=[];let mv=0;
+  const group=(w,id)=>{let gw=hold[id];if(!gw||gw*pps<w*.45||gw*pps>w*8)gw=hold[id]=[1,2,5,10,15,20,30,60,120,180,300,600].find(s=>s*pps>=w)||600;const G=[];let mv=0;
     for(let t=Math.floor(Math.max(t0,firstSec)/gw)*gw;t<tE;t+=gw){let b=0,s=0,pv=0,tv=0;for(let k=t;k<t+gw;k++){const e=S.get(k);if(e){b+=e.b;s+=e.s;pv+=e.pv;tv+=(k+.5)*(e.b+e.s)}}
-      if(b+s){G.push({b,s,t,at:tv/(b+s),p:pv/(b+s)});mv=Math.max(mv,b+s)}}return{G,mv,gw}},B=group(15),D=group(small?24:30);
+      if(b+s){G.push({b,s,t,at:tv/(b+s),p:pv/(b+s)});mv=Math.max(mv,b+s)}}return{G,mv,gw}},B=group(15,'b'),D=group(small?24:30,'d');
   if(ui.bars)for(const e of B.G){const h=Math.max(1,(e.b+e.s)/B.mv*mh*.17),x=X(e.t)+1;g.fillStyle=e.b>=e.s?'#3cb56c':'#c0493c';g.fillRect(x,bot-h,Math.max(1,Math.min(B.gw*pps-1,nx-x)),h)}
   // best ask above best bid, snapped to rows; dashed on the future side
   if(ui.lines)for(const side of[1,0]){g.strokeStyle=side?GRN:RED;g.lineWidth=3;g.lineJoin='miter';g.beginPath();let pen=0,A=0,Q=0;
@@ -296,7 +296,7 @@ function status(){
   $('err').textContent=note;$('cov').textContent=note||(cover&&bucket?'Book complete '+fp(cover[0])+' to '+fp(cover[1])+', farther levels are partial':'');
   if(age>30000){depthAt=Date.now()-15000;socks[0]&&socks[0].bounce()}
 }
-let lastDraw=0;const loop=t=>{if(t-lastDraw>38){lastDraw=t;try{draw()}catch(e){console.error('flow draw',e)}}requestAnimationFrame(loop)};
+let lastDraw=0;const loop=t=>{if(t-lastDraw>38){lastDraw=t;if(Math.abs(zq)>.002){const s=Math.abs(zq)<.01?zq:zq*.3;zq-=s;zoomTime(Math.exp(s),zx)}try{draw()}catch(e){console.error('flow draw',e)}}requestAnimationFrame(loop)};
 // Drag: sideways moves through time, up or down moves price. Scroll: time over the chart, price over the ladder or with Shift/Ctrl.
 // Drag the chart: moves time and price freely. Drag the price axis or the time axis: stretches it.
 cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();mouse={x:e.clientX-r.left,y:e.clientY-r.top};const z=mouse.y>L.bot&&mouse.y<L.bot+24?'ew-resize':mouse.x>L.px&&mouse.y<L.bot?'ns-resize':'crosshair';cv.style.cursor=drag?(drag.z==='crosshair'?'grabbing':drag.z):z;if(!drag)return;
@@ -321,7 +321,7 @@ const zoomTime=(f,mx)=>{if(ui.lock)return;const a=(L.px-(mx===undefined?L.px/2:m
 const chan=self.BroadcastChannel?new BroadcastChannel('flow'):null,tell=()=>{if(ui.link&&chan)chan.postMessage({w:winF,e:endT})};
 if(chan)chan.onmessage=e=>{if(ui.link&&L.mh){setWin(e.data.w);endT=e.data.e}};
 $('wrap').addEventListener('wheel',e=>{e.preventDefault();if(!L.mh)return;const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,pinch=e.ctrlKey&&Math.abs(e.deltaY)<50&&!e.deltaMode,d=(e.deltaY||e.deltaX)*(e.deltaMode===1?33:e.deltaMode?400:1),f=Math.exp(Math.max(-.35,Math.min(.35,d*(pinch?.012:.003))));
-  if(!e.shiftKey&&mx>L.px&&my<L.bot)zoomPrice(f,my);else{zoomTime(f,Math.min(mx,L.px));if(e.ctrlKey)zoomPrice(f,my)}},{passive:false});
+  if(!e.shiftKey&&mx>L.px&&my<L.bot)zoomPrice(f,my);else{zq+=Math.log(f);zx=Math.min(mx,L.px)}},{passive:false});
 // Ctrl+scroll, pinch and Ctrl +/- zoom the chart wherever the mouse is, never the whole page (Ctrl+0 still resets the browser)
 addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();if(!$('wrap').contains(e.target)&&L.mh)zoomTime(Math.exp(Math.max(-.35,Math.min(.35,e.deltaY*(Math.abs(e.deltaY)<50?.012:.003)))))},{passive:false,capture:true});
 for(const x of['gesturestart','gesturechange'])addEventListener(x,e=>e.preventDefault(),{passive:false});
@@ -333,7 +333,7 @@ cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){fing.set(e.poi
 cv.addEventListener('pointermove',e=>{if(!fing.has(e.pointerId))return;fing.set(e.pointerId,[e.clientX,e.clientY]);if(fing.size!==2)return;drag=null;const [a,b]=[...fing.values()],n=[Math.max(40,Math.abs(a[0]-b[0])),Math.max(40,Math.abs(a[1]-b[1]))];if(gap){if(n[0]!==gap[0])zoomTime(gap[0]/n[0]);if(n[1]!==gap[1])zoomPrice(gap[1]/n[1])}gap=n});
 for(const x of['pointerup','pointercancel'])cv.addEventListener(x,e=>{fing.delete(e.pointerId);gap=null});
 // if the browser opened an old saved copy of this page, load the current one
-const VER='10';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
+const VER='11';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
 Object.assign(ui,J('ui',{}));
 const setMode=m=>{mode2=m;$('bBox').classList.toggle('on',m==='box');$('bPen').classList.toggle('on',m==='pen')},DN={c:'grouped volume',b:'big prints only',o:'off'};
 const paint=()=>{for(const [b,k] of[['bTip','tip'],['bCross','cross'],['bLink','link'],['lock','lock']]){$(b).classList.toggle('on',!!ui[k]);$(b).setAttribute('aria-pressed',!!ui[k])}$('shk').setAttribute('d',ui.lock?'M6.500 11V7a4 4 0 0 1 8 0v4':'M12 11V6a4 4 0 0 1 8 0v2');$('lock').title=ui.lock?'Locked: click to unlock the chart':'Lock the chart so it can\'t be moved or zoomed';$('bDot').title='Dots: '+DN[$('dots').value]+' (click to change)';store('ui',JSON.stringify(ui))};
@@ -347,8 +347,8 @@ for(const [k,n] of[['heat','Heatmap'],['dots','Volume dots'],['bars','Volume bar
 $('bEye').onclick=()=>{$('vis').style.left=Math.min(innerWidth-220,$('bEye').getBoundingClientRect().left)+'px';$('vis').classList.toggle('on')};
 $('add').onclick=()=>{const i=$('sym');i.classList.toggle('on');i.value='';i.focus()};
 $('gear').onclick=()=>$('set').classList.toggle('on');
-const live0=()=>{auto=true;endT=null;fut=F0;refit=true;priceSet=0;vmaxAt=0};$('fit').onclick=live0;cv.ondblclick=live0;
-setWin(+store('zoom')||1800);$('win').addEventListener('input',()=>setWin(+$('win').value));
+const live0=()=>{hold={};zq=0;auto=true;endT=null;fut=F0;refit=true;priceSet=0;vmaxAt=0};$('fit').onclick=live0;cv.ondblclick=live0;
+setWin(+store('zoom')||1800);$('win').addEventListener('input',()=>{hold={};zq=0});$('win').addEventListener('input',()=>setWin(+$('win').value));
 for(const k of['dots','heat','rows','gauge','dim','dsz','map']){const v=store(k);if(v&&(/heat|dim|dsz/.test(k)||[...$(k).options].some(o=>o.value===v)))$(k).value=v;$(k).addEventListener('input',()=>{store(k,$(k).value);vmaxAt=0})}
 setMap();$('map').addEventListener('input',setMap);paint();
 let known=null;
