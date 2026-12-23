@@ -50,7 +50,8 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 <div id="vis"></div>
 <header id="set">
 <label>Window <select id="win"><option value="60">1 min</option><option value="300">5 min</option><option value="900" selected>15 min</option><option value="1800">30 min</option><option value="3600">1 hour</option><option value="7200">2 hours</option><option id="cust" hidden></option></select></label>
-<label>Dots <select id="dots"><option value="c">Grouped volume</option><option value="b">Big prints only</option><option value="o">Off</option></select></label>
+<label>Dots <select id="dots"><option value="c">Buy minus sell</option><option value="t">Total volume</option><option value="b">Big prints only</option><option value="o">Off</option></select></label>
+<label>Smallest bubble <input id="dmin" type="number" min="0" step="any" placeholder="auto" title="Blank = automatic. 0 = show all." style="width:70px"></label>
 <label>Rows <select id="rows"><option value="3.5">Fine</option><option value="6" selected>Normal</option><option value="14">Thick</option></select></label>
 <label>CVD <select id="gauge"><option value="c" selected>Circle</option><option value="v">V bar</option><option value="h">H bar</option><option value="t">Text</option></select></label>
 <span id="cvdn"></span><span id="cov"></span><span id="lag"></span><span>Scroll: stretch sideways. Over the prices: stretch up and down. Drag: move. Double-click: reset.</span></header>
@@ -85,6 +86,7 @@ function trade(id,p,q,ms,sell){
   if(sell)s.s+=q;else s.b+=q;s.pv+=p*q;if(p<s.lo)s.lo=p;if(p>s.hi)s.hi=p;if(id>s.id){s.id=id;s.last=p}
   if(id>lastId){lastId=id;last=p;lastQ=q;lastBuy=!sell;const k=Math.round(p/(curR||bucket||1));if(k!==runK){runK=k;runV=0}runV+=q}
   if(!bucket)bucket=nice(p*1e-4);
+  const pk=Math.round(p/bucket),pm=s.px||(s.px=new Map);let pe=pm.get(pk);if(!pe)pm.set(pk,pe=[0,0,0]);pe[sell?1:0]+=q;pe[2]+=p*q;
   const k=fi(p);let v=svp.get(k);if(!v)svp.set(k,v=[0,0]);v[sell?1:0]+=q;
   if(!svpFrom||t<svpFrom)svpFrom=t;
   big.push([t,p,q,sell]);if(big.length>60000)big=big.sort((a,b)=>b[2]-a[2]).slice(0,20000);
@@ -204,7 +206,7 @@ function tabs(){let l=J('tabs',[]);if(!l.includes(sym)){l.push(sym);store('tabs'
   document.querySelectorAll('#tabs div').forEach(e=>e.remove());for(const s of l){const d=document.createElement('div'),x=document.createElement('button');d.className=s===sym?'on':'';d.append(nameOf(s).replace(/(USDT|USDC)$/,'-$1')+':PERP@'+(isBx(s)?'BINGX':'BINANCE'),x);x.textContent='\u00d7';x.title='Close';x.setAttribute('aria-label','Close '+nameOf(s));
     d.onclick=()=>s!==sym&&start(s);x.onclick=e=>{e.stopPropagation();l=l.filter(y=>y!==s);if(!l.length)return;store('tabs',JSON.stringify(l));s===sym?start(l[l.length-1]):tabs()};$('add').before(d)}}
 function start(s){
-  socks.forEach(x=>x.kill());const me=++gen;sym=s;store('sym',s);marks=J('marks.'+s,[]);adder(0);tabs();$('sym').value=nameOf(s);document.title=nameOf(s)+' order flow';early=[];
+  socks.forEach(x=>x.kill());const me=++gen;sym=s;store('sym',s);marks=J('marks.'+s,[]);adder(0);tabs();$('dmin').value=store('dmin.'+s)||'';$('sym').value=nameOf(s);document.title=nameOf(s)+' order flow';early=[];
   S=new Map;bids=new Map;asks=new Map;svp=new Map;big=[];buf=[];synced=false;bucket=0;curSec=0;firstSec=null;base=0;svpFrom=0;lastId=-1;last=0;cover=null;note='';hold={};zq=0;runK=null;runV=0;anchor=offA=0;refit=true;glide=priceSet=0;openAt=Date.now();$('nm').textContent=isBx(s)?nameOf(s)+' perp on BingX'+(/^BX:NCSK/.test(s)?' (not the stock exchange book)':''):s+' perp';auto=true;endT=null;fut=F0;img={};liveC=null;cen=span=0;depthAt=Date.now();depth.t=0;
   const lo=s.toLowerCase();let nextId=null;heatFrom=0;
   if(isBx(s)){const c=s.slice(3);socks=[socket(BXURL,me,j=>bxOn(j,me),()=>{synced=false;depth.t=0},[c+'@depth100@500ms',c+'@trade'])];restore(me,s);return}
@@ -226,6 +228,18 @@ const shade=v=>{const x=(v-vcut)/(vmax-vcut||1)*$('heat').value;return x<=0?0:LU
 const css=u=>'rgb('+(u&255)+','+(u>>8&255)+','+(u>>16&255)+')';
 const txt=(s,x,y,c,al,f)=>{g.fillStyle=c;g.textAlign=al||'left';g.textBaseline='middle';g.font=f||'13px '+MONO;g.fillText(s,x,y)};
 
+// Bubbles as Bookmap's manual describes "smart" clustering: trades that would overlap on screen merge into one bubble,
+// placed at the volume-weighted average price and time of its trades. Grouping starts at fixed clock points, so scrolling never regroups.
+let bub={k:'',at:0,l:[],avg:0};
+function bubbles(pps,ppp){
+  const k=[gen,pps.toPrecision(5),ppp.toPrecision(4)].join();if(bub.k===k&&Date.now()-bub.at<250)return bub;
+  const wt=22/pps,hp=Math.max(14/ppp,bucket*1.01),bl=Math.max(60,Math.ceil(wt*20)),out=[];let open=[],b0=null,sum=0;
+  for(let t=firstSec;t<=curSec;t++){const e=S.get(t);if(!e||!e.px)continue;const n=Math.floor(t/bl);if(n!==b0){b0=n;open=[]}
+    open=open.filter(c=>t-c.t<wt);
+    for(const v of e.px.values()){const q=v[0]+v[1],p=v[2]/q;if(!q)continue;let c=null,d=hp;for(const o of open){const y=Math.abs(o.pv/o.q-p);if(y<d){d=y;c=o}}
+      if(!c){c={t,b:0,s:0,q:0,pv:0,tv:0};open.push(c);out.push(c)}c.b+=v[0];c.s+=v[1];c.q+=q;c.pv+=v[2];c.tv+=(t+.5)*q;sum+=q}}
+  return bub={k,at:Date.now(),l:out,avg:out.length?sum/out.length:0,avd:out.length?out.reduce((a,c)=>a+Math.abs(c.b-c.s),0)/out.length:0};
+}
 function draw(){
   const W=cv.clientWidth,H=cv.clientHeight,dp=devicePixelRatio||1;
   if(cv.width!==Math.round(W*dp)||cv.height!==Math.round(H*dp)){cv.width=Math.round(W*dp);cv.height=Math.round(H*dp)}
@@ -261,7 +275,7 @@ function draw(){
   vgrid(top,bot,'#7d898c');
   const group=(w,id)=>{let gw=hold[id];if(!gw||gw*pps<w*.45||gw*pps>w*2.5)gw=hold[id]=[1,2,5,10,15,20,30,60,120,180,300,600].find(s=>s*pps>=w)||600;const G=[];let mv=0;
     for(let t=Math.floor(Math.max(t0,firstSec)/gw)*gw;t<tE;t+=gw){let b=0,s=0,pv=0,tv=0;for(let k=t;k<t+gw;k++){const e=S.get(k);if(e){b+=e.b;s+=e.s;pv+=e.pv;tv+=(k+.5)*(e.b+e.s)}}
-      if(b+s){G.push({b,s,t,at:tv/(b+s),p:pv/(b+s)});mv=Math.max(mv,b+s)}}return{G,mv,gw}},B=group(15,'b'),D=group(small?24:30,'d');
+      if(b+s){G.push({b,s,t,at:tv/(b+s),p:pv/(b+s)});mv=Math.max(mv,b+s)}}return{G,mv,gw}},B=group(15,'b');
   if(ui.bars)for(const e of B.G){const h=Math.max(1,(e.b+e.s)/B.mv*mh*.17),x=X(e.t)+1;g.fillStyle=e.b>=e.s?'#3cb56c':'#c0493c';g.fillRect(x,bot-h,Math.max(1,Math.min(B.gw*pps-1,nx-x)),h)}
   // best ask above best bid, snapped to rows; dashed on the future side
   if(ui.lines)for(const side of[1,0]){g.strokeStyle=side?GRN:RED;g.lineWidth=3;g.lineJoin='miter';g.beginPath();let pen=0,A=0,Q=0;
@@ -276,9 +290,14 @@ function draw(){
       else{const w=h?(v?Math.min(h.ba,Math.max(h.bb,v)):(h.bb+h.ba)/2):v;if(!w)continue;if(!v)g.moveTo(x,Y(w));else{g.lineTo(x,Y(v));g.lineTo(x,Y(w))}v=w}}
     if(!endT){if(v)g.lineTo(nowX,Y(v));g.lineTo(nowX,Y(last))}g.stroke();
     if(nowX<px){g.setLineDash([24,24]);g.lineDashOffset=0;g.beginPath();g.moveTo(nowX+4,Y(last));g.lineTo(px,Y(last));g.stroke();g.setLineDash([])}}
-  const ball=(x,y,r,buy)=>{const q=g.createRadialGradient(x+r*.3,y+r*.02,r*.04,x,y,r);const c=buy?['104,250,160','60,212,124','36,140,82','12,58,34']:['255,116,102','226,82,70','158,52,44','66,18,15'];[0,.45,.8,1].forEach((k,i)=>q.addColorStop(k,'rgba('+c[i]+','+[.93,.88,.86,.9][i]+')'));g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+  const ball=(x,y,r,buy,mix)=>{const q=g.createRadialGradient(x+r*.3,y+r*.02,r*.04,x,y,r);const c=buy?['104,250,160','60,212,124','36,140,82','12,58,34']:['255,116,102','226,82,70','158,52,44','66,18,15'];if(mix!==undefined){const B=[[104,250,160],[60,212,124],[36,140,82],[12,58,34]],A=[[255,116,102],[226,82,70],[158,52,44],[66,18,15]];for(let i=0;i<4;i++)c[i]=B[i].map((v,j)=>Math.round(A[i][j]+(v-A[i][j])*mix)).join()}[0,.45,.8,1].forEach((k,i)=>q.addColorStop(k,'rgba('+c[i]+','+[.93,.88,.86,.9][i]+')'));g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
   const mode=ui.dots?$('dots').value:'o',mr=(small?18:27)*$('dsz').value;
-  if(mode==='c'){const q=D.G.map(e=>e.b+e.s).sort((a,b)=>a-b),ref=q[Math.floor(q.length*.9)]||1;for(const e of D.G){const v=Math.min(1.7,(e.b+e.s)/ref);if(v>.03)ball(Math.min(nowX,X(e.at)),Y(e.p),Math.max(mr*.32,mr*Math.sqrt(v)*.9),e.b>=e.s)}}
+  if(mode==='c'||mode==='t'){
+    // Radius follows the cube root of volume (measured from Bookmap's 3D bubbles), against this market's average bubble at this zoom.
+    // Colour: the aggressor side. A blank smallest-bubble box hides bubbles below that average.
+    const u=bubbles(pps,mh/span),av=(mode==='c'?u.avd:u.avg)||1,mn=$('dmin').value===''?av:+$('dmin').value||0,o=[];
+    for(const c of u.l){const v=mode==='c'?Math.abs(c.b-c.s):c.q,x=X(c.tv/c.q);if(v<mn||v<=0||x<-40||x>px+40)continue;const r=(small?8:11.2)*$('dsz').value*Math.min(3.2,Math.cbrt(v/av));if(r>=1.5)o.push([Math.min(nowX,x),Y(c.pv/c.q),r,c.b>=c.s,mode==='t'?c.b/c.q:undefined,v,c.pv/c.q])}
+    o.sort((a,b)=>b[2]-a[2]);g.globalAlpha=.85;for(const e of o)ball(...e);g.globalAlpha=1;bub.d=o}else bub.d=[];
   if(mode==='b'){const v=big.filter(e=>e[0]>=t0&&e[0]<tE).sort((a,b)=>b[2]-a[2]).slice(0,60);v.forEach(e=>ball(X(e[0]+.5),Y(e[1]),Math.max(4,mr*Math.sqrt(e[2]/v[0][2])),!e[3]))}
   if(ui.marks)for(const p of marks){const y=Math.round(Y(p))+.5;g.strokeStyle='#4da3ff';g.lineWidth=2;g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke();txt(fp(p),6,y-10,'#4da3ff','left',f2)}
   if(box&&mouse){g.fillStyle='#1e88f033';g.strokeStyle='#2ecc71';g.lineWidth=1;g.setLineDash([4,3]);g.fillRect(box.x,box.y,mouse.x-box.x,mouse.y-box.y);g.strokeRect(box.x,box.y,mouse.x-box.x,mouse.y-box.y);g.setLineDash([])}
@@ -330,9 +349,9 @@ function draw(){
   const tip=$('tip');if(mouse&&!drag&&mouse.x<px&&mouse.y>top){const t=rt-(px-mouse.x)/pps,on=mouse.y<bot;
     if(ui.cross){g.lineWidth=1;g.strokeStyle='#fff';g.beginPath();g.moveTo(Math.round(mouse.x)+.5,top);g.lineTo(Math.round(mouse.x)+.5,H);const yy=Math.round(mouse.y)+.5;g.moveTo(0,yy);g.lineTo(on?W:px,yy);g.stroke()}
     const s=hm(t,1);g.lineWidth=1;const x=Math.max(50,Math.min(px-50,mouse.x));g.fillStyle='#171d20';g.fillRect(x-52,bot,104,22);g.strokeStyle='#dfe6e8';g.strokeRect(x-51.5,bot+.5,103,21);txt(s,x,bot+11,'#fff','center',F);
-    if(on){const j=Math.round((pt-(mouse.y-top)/mh*span)/R),q=S.get(Math.floor(t)),hh=t>=now?live:q&&(t%1<.5&&q.g||q.h),v=hh?rowsOf(hh,m).v[j-hh.ro]||0:null,d=new Date(t*1000);
+    if(on){const hb=(bub.d||[]).filter(e=>Math.hypot(e[0]-mouse.x,e[1]-mouse.y)<=e[2]).pop(),j=Math.round((pt-(mouse.y-top)/mh*span)/R),q=S.get(Math.floor(t)),hh=t>=now?live:q&&(t%1<.5&&q.g||q.h),v=hh?rowsOf(hh,m).v[j-hh.ro]||0:null,d=new Date(t*1000);
       g.fillStyle='#171d20';g.fillRect(px+1,mouse.y-11,ax-2,22);g.strokeRect(px+1.5,mouse.y-10.5,ax-3,21);txt(fp(j*R),sx-4,mouse.y,'#fff','right',f2);
-      tip.textContent=d.getDate()+'-'+d.toLocaleString('en',{month:'short'})+'-'+d.getFullYear()+'\n'+s+(t>=now?' (now)':'')+'\n'+(v===null?'Order book not recorded':(j*R>=hh.ba?'ASK':'BID')+' ~'+fq(v)+' at '+fp(j*R))+(q&&t<now?'\nBought '+fq(q.b)+'  Sold '+fq(q.s):'');
+      tip.textContent=d.getDate()+'-'+d.toLocaleString('en',{month:'short'})+'-'+d.getFullYear()+'\n'+s+(t>=now?' (now)':'')+'\n'+(v===null?'Order book not recorded':(j*R>=hh.ba?'ASK':'BID')+' ~'+fq(v)+' at '+fp(j*R))+(hb?'\nVolume: '+fq(hb[5])+' at '+fp(hb[6],1):'')+(q&&t<now?'\nBought '+fq(q.b)+'  Sold '+fq(q.s):'');
       tip.style.display=ui.tip?'block':'none';tip.style.left=(mouse.x>px-230?mouse.x-215:mouse.x+28)+'px';tip.style.top=(mouse.y<top+110?mouse.y+20:mouse.y-105)+'px'}else tip.style.display='none'}else tip.style.display='none';
   $('cvdn').textContent='CVD counts from 0 at '+hm(anchor||curSec)+', SVP since '+hm(svpFrom)+(heatFrom?', heatmap since '+hm(heatFrom):'');
 }
@@ -380,14 +399,14 @@ cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){fing.set(e.poi
 cv.addEventListener('pointermove',e=>{if(!fing.has(e.pointerId))return;fing.set(e.pointerId,[e.clientX,e.clientY]);if(fing.size!==2)return;drag=null;const [a,b]=[...fing.values()],n=[Math.max(40,Math.abs(a[0]-b[0])),Math.max(40,Math.abs(a[1]-b[1]))];if(gap){if(n[0]!==gap[0])zoomTime(gap[0]/n[0]);if(n[1]!==gap[1])zoomPrice(gap[1]/n[1])}gap=n});
 for(const x of['pointerup','pointercancel'])cv.addEventListener(x,e=>{fing.delete(e.pointerId);gap=null});
 // if the browser opened an old saved copy of this page, load the current one
-const VER='14';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
+const VER='15';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
 Object.assign(ui,J('ui',{}));
-const setMode=m=>{mode2=m;$('bBox').classList.toggle('on',m==='box');$('bPen').classList.toggle('on',m==='pen')},DN={c:'grouped volume',b:'big prints only',o:'off'};
+const setMode=m=>{mode2=m;$('bBox').classList.toggle('on',m==='box');$('bPen').classList.toggle('on',m==='pen')},DN={c:'buy minus sell',t:'total volume',b:'big prints only',o:'off'};
 const paint=()=>{for(const [b,k] of[['bTip','tip'],['bCross','cross'],['bLink','link'],['lock','lock']]){$(b).classList.toggle('on',!!ui[k]);$(b).setAttribute('aria-pressed',!!ui[k])}$('shk').setAttribute('d',ui.lock?'M6.500 11V7a4 4 0 0 1 8 0v4':'M12 11V6a4 4 0 0 1 8 0v2');$('lock').title=ui.lock?'Locked: click to unlock the chart':'Lock the chart so it can\'t be moved or zoomed';$('bDot').title='Dots: '+DN[$('dots').value]+' (click to change)';store('ui',JSON.stringify(ui))};
 for(const [b,k] of[['bTip','tip'],['bCross','cross'],['bLink','link'],['lock','lock']])$(b).onclick=()=>{ui[k]=ui[k]?0:1;paint()};
 $('bBox').onclick=()=>setMode(mode2==='box'?'':'box');$('bPen').onclick=()=>setMode(mode2==='pen'?'':'pen');
 $('bSet').onclick=()=>$('set').classList.toggle('on');
-$('bDot').onclick=()=>{const l=['c','b','o'];$('dots').value=l[(l.indexOf($('dots').value)+1)%3];$('dots').dispatchEvent(new Event('input'));paint()};$('dots').addEventListener('input',()=>paint());
+$('bDot').onclick=()=>{const l=['c','t','b','o'];$('dots').value=l[(l.indexOf($('dots').value)+1)%4];$('dots').dispatchEvent(new Event('input'));paint()};$('dots').addEventListener('input',()=>paint());
 $('bTime').onclick=()=>{const l=[60,300,900,1800,3600,7200];setWin(l.find(x=>x>winF+1)||60);tell()};
 $('bPic').onclick=()=>{draw();cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=nameOf(sym)+'-'+hm(Date.now()/1000,1).replace(/:/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)})};
 for(const [k,n] of[['heat','Heatmap'],['dots','Volume dots'],['bars','Volume bars'],['price','Price line'],['lines','Bid and ask lines'],['vs','Smooth heatmap'],['smooth','Smooth COB and SVP bars'],['marks','Drawn price lines']]){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=!!ui[k];c.onchange=()=>{ui[k]=c.checked?1:0;paint()};l.append(c,n);$('vis').append(l)}
@@ -399,6 +418,7 @@ $('gear').onclick=()=>$('set').classList.toggle('on');
 const live0=()=>{hold={};zq=0;auto=true;endT=null;fut=F0;refit=true;priceSet=0;vmaxAt=0};$('fit').onclick=live0;cv.ondblclick=live0;
 setWin(+store('zoom')||1800);$('win').addEventListener('input',()=>{hold={};zq=0});$('win').addEventListener('input',()=>setWin(+$('win').value));
 for(const k of['dots','heat','rows','gauge','dim','dsz','map']){const v=store(k);if(v&&(/heat|dim|dsz/.test(k)||[...$(k).options].some(o=>o.value===v)))$(k).value=v;$(k).addEventListener('input',()=>{store(k,$(k).value);vmaxAt=0})}
+$('dmin').addEventListener('input',()=>store('dmin.'+sym,$('dmin').value));
 setMap();$('map').addEventListener('input',setMap);paint();
 let known=null;
 // BingX: accepts a ticker (UUUU, BTC) or a full code, and checks it with BingX before opening.
