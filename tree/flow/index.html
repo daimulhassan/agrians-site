@@ -18,7 +18,7 @@ button{cursor:pointer}button:hover{border-color:#8aa0aa}:focus-visible{outline:2
 </style></head><body>
 <header>
 <label>Binance perp <input id="sym" type="text" list="syms" spellcheck="false" autocomplete="off"></label><datalist id="syms"></datalist>
-<label>Window <select id="win"><option value="300">5 min</option><option value="900" selected>15 min</option><option value="1800">30 min</option><option value="3600">1 hour</option><option value="7200">2 hours</option></select></label>
+<label>Window <select id="win"><option value="60">1 min</option><option value="300">5 min</option><option value="900" selected>15 min</option><option value="1800">30 min</option><option value="3600">1 hour</option><option value="7200">2 hours</option></select></label>
 <label>Dots <select id="dots"><option value="c">Grouped volume</option><option value="b">Big prints only</option><option value="o">Off</option></select></label>
 <label>Rows <select id="rows"><option value="5">Fine</option><option value="12" selected>Normal</option><option value="24">Thick</option></select></label>
 <label>Heat <input id="heat" type="range" min="0.3" max="3" step="0.1" value="1"></label>
@@ -160,12 +160,12 @@ function draw(){
     for(let t=now-1;t>=t0;t-=st){const s=S.get(t);s&&eat(s.h)}eat(live);smp.sort((a,b)=>a-b);if(smp.length){vmax=smp[Math.floor(smp.length*.985)]||1;vcut=smp[Math.floor(smp.length*.6)]||0}}
   g.save();g.beginPath();g.rect(0,top,px,mh);g.clip();
   off.width=win;off.height=nr;const im=og.createImageData(win,nr),d32=new Uint32Array(im.data.buffer);
-  for(let c=0;c<win;c++){const s=S.get(t0+c),h=s&&s.h;if(!h)continue;rowsOf(h,m);for(let q=0;q<nr;q++){const v=h.v[j1-q-h.ro];if(v>0)d32[q*win+c]=shade(v)}}
+  for(let c=0;c<win;c++){const s=S.get(t0+c),h=c===win-1&&live||s&&s.h;if(!h)continue;rowsOf(h,m);for(let q=0;q<nr;q++){const v=h.v[j1-q-h.ro];if(v>0)d32[q*win+c]=shade(v)}}
   og.putImageData(im,0,0);g.imageSmoothingEnabled=false;g.drawImage(off,0,RY(j1),nowX,nr*rh);
   if(lv)for(let j=j0;j<=j1;j++){const u=shade(lv.v[j-lv.ro]||0);if(u){g.fillStyle=css(u);g.fillRect(nowX,RY(j),px-nowX,rh)}}
   if(rh>=10){g.strokeStyle='#2f3d44';g.lineWidth=1;for(let j=j0;j<=j1;j++){const y=Math.round(RY(j))+.5;g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke()}}
   // time grid
-  const steps=[60,120,300,900,1800],gs=steps.find(s=>s*pps>=90)||3600;
+  const steps=[10,15,30,60,120,300,900,1800],gs=steps.find(s=>s*pps>=90)||3600;
   g.strokeStyle='#8b979b';g.lineWidth=3;g.setLineDash([3,4]);
   for(let t=Math.ceil(t0/gs)*gs;t<now;t+=gs){const x=X(t);g.beginPath();g.moveTo(x,top);g.lineTo(x,bot);g.stroke()}
   g.setLineDash([]);
@@ -210,7 +210,7 @@ function draw(){
   let cl=1/0,cH=-1/0;for(const p of pts){cl=Math.min(cl,p[1]);cH=Math.max(cH,p[1])}if(cH-cl<1e-9){cH+=1;cl-=1}
   const pad=(cH-cl)*.06;cl-=pad;cH+=pad;const C=v=>ct+(cH-v)/(cH-cl)*ch;
   g.fillStyle='#1d2529';g.fillRect(0,bot,W,20);
-  for(let t=Math.ceil(t0/gs)*gs;t<now;t+=gs){const x=X(t);if(x>24)txt(hm(t),x,bot+11,'#b4c0c4','center',F)}
+  for(let t=Math.ceil(t0/gs)*gs;t<now;t+=gs){const x=X(t);if(x>(gs<60?42:24))txt(hm(t,gs<60),x,bot+11,'#b4c0c4','center',F)}
   const cs=nice((cH-cl)/Math.max(2,ch/28));g.lineWidth=1;
   for(let v=Math.ceil(cl/cs)*cs;v<cH;v+=cs){const y=Math.round(C(v))+.5;g.strokeStyle='#40535b';g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke();txt(fq(Math.abs(v)<cs/1e6?0:v),px+8,y,GRN,'left',F)}
   const z0=C(0),neg=c<0,cc=neg?RED:GRN;if(z0>ct&&z0<cb){g.strokeStyle='#000';g.lineWidth=2;g.beginPath();g.moveTo(0,z0);g.lineTo(px,z0);g.stroke()}
