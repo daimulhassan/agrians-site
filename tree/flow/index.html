@@ -51,8 +51,8 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 <header id="set">
 <label>Window <select id="win"><option value="60">1 min</option><option value="300">5 min</option><option value="900" selected>15 min</option><option value="1800">30 min</option><option value="3600">1 hour</option><option value="7200">2 hours</option><option id="cust" hidden></option></select></label>
 <label>Dots <select id="dots"><option value="c">Grouped volume</option><option value="b">Big prints only</option><option value="o">Off</option></select></label>
-<label>Rows <select id="rows"><option value="5">Fine</option><option value="10" selected>Normal</option><option value="24">Thick</option></select></label>
-<label>CVD <select id="gauge"><option value="c">Circle</option><option value="v">V bar</option><option value="h">H bar</option><option value="t">Text</option></select></label>
+<label>Rows <select id="rows"><option value="3.5">Fine</option><option value="6" selected>Normal</option><option value="14">Thick</option></select></label>
+<label>CVD <select id="gauge"><option value="c" selected>Circle</option><option value="v">V bar</option><option value="h">H bar</option><option value="t">Text</option></select></label>
 <span id="cvdn"></span><span id="cov"></span><span id="lag"></span><span>Scroll: stretch sideways. Over the prices: stretch up and down. Drag: move. Double-click: reset.</span></header>
 <div id="wrap"><canvas id="c" aria-label="Order book heatmap, trades, resting orders, volume profile and cumulative volume delta"></canvas><button id="gear" type="button" title="Settings" aria-label="Settings">&#9881;&#xFE0E;</button><div id="tz"><button id="tm" type="button" title="Zoom time out" aria-label="Zoom time out">&minus;</button><button id="tp" type="button" title="Zoom time in" aria-label="Zoom time in">+</button></div><div id="tip"></div><button id="fit" type="button" title="Back to live" aria-label="Back to live"><svg viewBox="0 0 24 24"><path d="M5 4l12 8-12 8zM20 4v16"/></svg></button></div>
 <footer><span id="err"></span><span id="nm"></span><span id="st" class="wait">Connecting</span><span>View only</span></footer>
@@ -61,9 +61,10 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),N=600,KEEP=7300,REST='https://fapi.binance.com/fapi/v1/';
 const RED='#ee4f3b',GRN='#2ecc71',MONO='"Courier New",Courier,monospace';
 let F='16px '+MONO,runK=null,runV=0,curR=0,anchor=0,offA=0,refit=true,glide=0,openAt=0,priceSet=0,sym,gen=0,S,bids,asks,synced,lastU,buf,bucket,curSec,firstSec,base,svp,svpFrom,lastId,last,lastQ,lastBuy,depthAt=0,lag=0,cover,note='',socks=[],heatFrom=0;
-let ui={tip:1,cross:1,lock:0,link:0,heat:1,dots:1,bars:1,lines:1,marks:1},mode2='',box=null,hold={},zq=0,zx=0,marks=[],F0=.38,fut=F0,skew=-1e15,img={},liveC=null,liveAt=0,winF=900,endT=null,auto=true,cen=0,span=0,mouse=null,drag=null,vmax=1,vcut=0,vmaxAt=0,L={},big=[];
+let ui={tip:1,cross:1,lock:0,link:0,heat:1,dots:1,bars:1,lines:0,price:1,smooth:1,marks:1},mode2='',box=null,hold={},zq=0,zx=0,marks=[],F0=.285,fut=F0,skew=-1e15,img={},liveC=null,liveAt=0,winF=900,endT=null,auto=true,cen=0,span=0,mouse=null,drag=null,vmax=1,vcut=0,vmaxAt=0,L={},big=[];
 const J=(k,d)=>{try{return JSON.parse(store(k))||d}catch(e){return d}};
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem('flow.'+k);localStorage.setItem('flow.'+k,v)}catch(e){return null}};
+if(store('gfx')!=='13'){store('gfx','13');for(const [k,v] of[['heat','1'],['dim','1'],['dsz','0.8'],['rows','6'],['gauge','c'],['map','0'],['dots','c']])store(k,v);store('ui',JSON.stringify(Object.assign(J('ui',{}),{heat:1,dots:1,bars:1,lines:0,price:1,smooth:1})))}
 // BingX symbols are stored as "BX:<code>". Its stock perpetuals use codes such as NCSKUUUU2USD-USDT.
 const isBx=s=>s.startsWith('BX:'),nameOf=s=>isBx(s)?s.slice(3).replace(/^NCSK(.+)2USD-USDT$/,'$1').replace(/-(USDT|USDC)$/,'$1'):s,BXURL='wss://open-api-swap.bingx.com/swap-market';
 const nice=x=>{const p=Math.pow(10,Math.floor(Math.log10(x)));for(const m of[1,2,5,10])if(m*p>=x*0.999)return m*p};
@@ -214,12 +215,12 @@ function start(s){
   fetch(REST+'aggTrades?symbol='+s+'&limit=1').then(r=>r.json()).then(a=>{if(me===gen&&nextId===null&&a[0])onTrade(a[0])}).catch(()=>{});
   resync(me);restore(me,s);
 }
-const MAPS=[[[0,24,44,58],[.22,26,66,94],[.44,30,92,130],[.56,138,154,158],[.66,155,155,120],[.77,168,154,30],[.88,168,97,30],[1,168,30,34]],[[0,38,44,47],[1,240,244,245]],[[0,50,16,20],[.4,140,30,24],[.7,214,110,26],[1,255,236,150]]];
+const MAPS=[[[0,22,38,50],[.2,22,52,68],[.38,22,70,94],[.55,22,94,133],[.65,111,138,149],[.72,159,162,110],[.79,161,164,33],[.88,164,98,32],[.94,162,62,33],[1,164,32,33]],[[0,38,44,47],[1,240,244,245]],[[0,50,16,20],[.4,140,30,24],[.7,214,110,26],[1,255,236,150]]];
 const LUT=new Uint32Array(256),setMap=()=>{const c=MAPS[+$('map').value]||MAPS[0];for(let i=0;i<256;i++){const t=i/255;let k=1;while(c[k][0]<t)k++;const a=c[k-1],b=c[k],f=(t-a[0])/(b[0]-a[0]),m=j=>Math.round(a[j]+(b[j]-a[j])*f);LUT[i]=(255<<24)|(m(3)<<16)|(m(2)<<8)|m(1)}
   img={};$('map').style.background='linear-gradient(90deg,#171d20,'+c.map(x=>'rgb('+x.slice(1).join()+') '+(12+x[0]*88)+'%').join()+')'};
 const off=document.createElement('canvas'),og=off.getContext('2d');
 // Small resting size stays dark; only size above the cut is coloured.
-const shade=v=>{const x=(v*$('heat').value-vcut)/(vmax-vcut||1);return x<=0?0:LUT[Math.round((.14+.86*Math.pow(Math.min(1,x),.85))*255)]};
+const shade=v=>{const x=(v-vcut)/(vmax-vcut||1)*$('heat').value;return x<=0?0:LUT[Math.round(Math.pow(Math.min(1,x),.8)*255)]};
 const css=u=>'rgb('+(u&255)+','+(u>>8&255)+','+(u>>16&255)+')';
 const txt=(s,x,y,c,al,f)=>{g.fillStyle=c;g.textAlign=al||'left';g.textBaseline='middle';g.font=f||'13px '+MONO;g.fillText(s,x,y)};
 
@@ -235,7 +236,7 @@ function draw(){
   let lo=1/0,hi=-1/0;for(let t=Math.max(t0,firstSec);t<tE;t++){const s=S.get(t);if(s){if(s.lo<lo)lo=s.lo;if(s.hi>hi)hi=s.hi}}
   if(lo>hi)lo=hi=last;
   // the price scale stays put; it only glides when price nears the edge
-  if(refit||!priceSet&&auto&&Date.now()-openAt<6000){span=Math.max(last*.009,(hi-lo)*1.4,isBx(sym)?bucket*40:0);cen=endT?(lo+hi)/2:Math.max(last-span*.3,Math.min(last+span*.3,(lo+hi)/2));refit=false}
+  if(refit||!priceSet&&auto&&Date.now()-openAt<6000){span=Math.max(last*.0145,(hi-lo)*1.5,isBx(sym)?bucket*70:0);cen=endT?(lo+hi)/2:Math.max(last-span*.3,Math.min(last+span*.3,(lo+hi)/2));refit=false}
   if(auto){const ref=endT?(lo+hi)/2:last;if(Math.abs(ref-cen)>span*.38)glide=1;if(glide){cen+=(ref-cen)*.1;if(Math.abs(ref-cen)<span*.08)glide=0}}
   const pt=cen+span/2,pb=cen-span/2,Y=p=>top+(pt-p)/span*mh;
   const need=+$('rows').value,m=[1,2,4,5,10,20,40,50,100,200,400].find(m=>m*bucket/span*mh>=need&&Math.abs(nice(m*bucket)/(m*bucket)-1)<.01)||400,R=m*bucket,rh=R/span*mh,j0=Math.floor(pb/R),j1=Math.ceil(pt/R),nr=j1-j0+1,RY=j=>Y((j+.5)*R);
@@ -243,7 +244,7 @@ function draw(){
   const lv=live&&rowsOf(live,m),n=Math.max(0,tE-t0);
   if(Date.now()-vmaxAt>1000||draw.m!==m){vmaxAt=Date.now();draw.m=m;const smp=[],st=Math.max(1,Math.floor(n/200));
     const eat=h=>{if(h){rowsOf(h,m);for(let j=Math.max(j0,h.ro);j<=Math.min(j1,h.ro+h.v.length-1);j++){const v=h.v[j-h.ro];if(v>0)smp.push(v)}}};
-    for(let t=tE-1;t>=t0;t-=st){const s=S.get(t);s&&eat(s.h)}eat(live);smp.sort((a,b)=>a-b);if(smp.length){vmax=smp[Math.floor(smp.length*.98)]||1;vcut=smp[Math.floor(smp.length*.75)]||0}}
+    for(let t=tE-1;t>=t0;t-=st){const s=S.get(t);s&&eat(s.h)}eat(live);smp.sort((a,b)=>a-b);if(smp.length){const P=f=>smp[Math.floor(smp.length*f)]||0,md=P(.5);vmax=Math.max(P(.975),md*3)||1;vcut=Math.max(P(.68),md*1.3,vmax*.16)}}
   // heatmap: two columns per second, rebuilt only when something in it changed
   g.save();g.beginPath();g.rect(0,top,px,mh);g.clip();
   const key=[t0,n,j0,j1,m,vmax,vcut,curSec,depth.t,$('heat').value].join();
@@ -252,7 +253,7 @@ function draw(){
     og.putImageData(im,0,0)}
   g.imageSmoothingEnabled=false;g.globalAlpha=+$('dim').value;if(n&&ui.heat)g.drawImage(off,X(t0),RY(j1),n*pps,nr*rh);
   if(nowX<px){g.globalAlpha=1;g.fillStyle='#171d20';g.fillRect(nowX,top,px-nowX,mh);g.globalAlpha=+$('dim').value;if(lv&&ui.heat)for(let j=j0;j<=j1;j++){const u=shade(lv.v[j-lv.ro]||0);if(u){g.fillStyle=css(u);g.fillRect(nowX,RY(j),px-nowX,rh+.3)}}}
-  g.globalAlpha=1;if(rh>=8){g.strokeStyle='#27343880';g.lineWidth=1;for(let j=j0;j<=j1;j++){const y=Math.round(RY(j))+.5;g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke()}}
+  g.globalAlpha=1;
   const gs=[5,10,15,30,60,120,300,900,1800].find(s=>s*pps>=(small?80:190))||3600,ct=bot+26,cb=H-6,ch=cb-ct;
   const vgrid=(a,b,c)=>{g.strokeStyle=c;g.lineWidth=3;g.setLineDash([3,4]);for(let t=Math.ceil(t0/gs)*gs;t<rt;t+=gs){const x=Math.round(X(t));g.beginPath();g.moveTo(x,a);g.lineTo(x,b);g.stroke()}g.setLineDash([])};
   vgrid(top,bot,'#7d898c');
@@ -266,14 +267,21 @@ function draw(){
       if(b){Q=Math.floor(b/R+1e-7)*R;A=Math.max(Q+R,Math.ceil(a/R-1e-7)*R)}if(!A)continue;
       const x=X(t),y=Y(side?Q:A);if(!pen){g.moveTo(x,y);pen=1}else g.lineTo(x,y);g.lineTo(Math.min(nowX,X(t+1)),y)}g.stroke();
     if(live&&nowX<px){const q=Math.floor(live.bb/R+1e-7)*R,y=Y(side?q:Math.max(q+R,Math.ceil(live.ba/R-1e-7)*R));g.setLineDash([24,24]);g.lineDashOffset=0;g.beginPath();g.moveTo(nowX,y);g.lineTo(px,y);g.stroke();g.setLineDash([])}}
-  const ball=(x,y,r,buy)=>{const q=g.createRadialGradient(x-r*.35,y-r*.4,r*.05,x,y,r);const c=buy?['120,245,160','46,204,113','16,82,46']:['255,140,120','231,76,60','96,24,18'];q.addColorStop(0,'rgba('+c[0]+',.85)');q.addColorStop(.45,'rgba('+c[1]+',.72)');q.addColorStop(1,'rgba('+c[2]+',.8)');g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+  // one white line: every traded price, second by second. Without a trade it holds the last price, moved only if the quote passed it
+  if(ui.price){g.strokeStyle='#fff';g.lineWidth=3;g.lineJoin='miter';g.miterLimit=2;g.beginPath();let v=0;
+    for(let t=Math.max(t0-1,firstSec);t<tE;t++){const s=S.get(t),h=s&&s.h,x=X(t+.5);if(x>nowX)break;
+      if(s&&s.last){if(!v)g.moveTo(x,Y(s.last));else g.lineTo(x,Y(v));g.lineTo(x,Y(s.hi));g.lineTo(x,Y(s.lo));v=s.last;g.lineTo(x,Y(v))}
+      else{const w=h?(v?Math.min(h.ba,Math.max(h.bb,v)):(h.bb+h.ba)/2):v;if(!w)continue;if(!v)g.moveTo(x,Y(w));else{g.lineTo(x,Y(v));g.lineTo(x,Y(w))}v=w}}
+    if(!endT){if(v)g.lineTo(nowX,Y(v));g.lineTo(nowX,Y(last))}g.stroke();
+    if(nowX<px){g.setLineDash([24,24]);g.lineDashOffset=0;g.beginPath();g.moveTo(nowX+4,Y(last));g.lineTo(px,Y(last));g.stroke();g.setLineDash([])}}
+  const ball=(x,y,r,buy)=>{const q=g.createRadialGradient(x+r*.3,y+r*.02,r*.04,x,y,r);const c=buy?['104,250,160','60,212,124','36,140,82','12,58,34']:['255,116,102','226,82,70','158,52,44','66,18,15'];[0,.45,.8,1].forEach((k,i)=>q.addColorStop(k,'rgba('+c[i]+','+[.93,.88,.86,.9][i]+')'));g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
   const mode=ui.dots?$('dots').value:'o',mr=(small?18:27)*$('dsz').value;
-  if(mode==='c')for(const e of D.G){const v=(e.b+e.s)/D.mv;if(v>.14)ball(Math.min(nowX,X(e.at)),Y(e.p),mr*Math.sqrt(v),e.b>=e.s)}
+  if(mode==='c')for(const e of D.G){const v=(e.b+e.s)/D.mv;if(v>.03)ball(Math.min(nowX,X(e.at)),Y(e.p),Math.max(mr*.32,mr*Math.sqrt(v)),e.b>=e.s)}
   if(mode==='b'){const v=big.filter(e=>e[0]>=t0&&e[0]<tE).sort((a,b)=>b[2]-a[2]).slice(0,60);v.forEach(e=>ball(X(e[0]+.5),Y(e[1]),Math.max(4,mr*Math.sqrt(e[2]/v[0][2])),!e[3]))}
   if(ui.marks)for(const p of marks){const y=Math.round(Y(p))+.5;g.strokeStyle='#4da3ff';g.lineWidth=2;g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke();txt(fp(p),6,y-10,'#4da3ff','left',f2)}
   if(box&&mouse){g.fillStyle='#1e88f033';g.strokeStyle='#2ecc71';g.lineWidth=1;g.setLineDash([4,3]);g.fillRect(box.x,box.y,mouse.x-box.x,mouse.y-box.y);g.strokeRect(box.x,box.y,mouse.x-box.x,mouse.y-box.y);g.setLineDash([])}
   const fd=g.createLinearGradient(px-24,0,px,0);fd.addColorStop(0,'#171d2000');fd.addColorStop(1,'#171d20');g.fillStyle=fd;g.fillRect(px-24,top,24,mh);
-  {const a=fq(runV),b='('+fq(lastQ)+')';g.font=F;const wb=g.measureText(b).width,wa=g.measureText(a).width,y=Y(Math.round(last/R)*R);g.fillStyle='#171d20';g.fillRect(px-wa-wb-8,y-10,wa+wb+8,20);txt(b,px-4,y,lastBuy?GRN:'#ee4f3b','right',F);txt(a,px-4-wb,y,'#fff','right',F)}
+  {const a=fq(runV),b='('+fq(lastQ)+')';g.font=F;const wb=g.measureText(b).width,wa=g.measureText(a).width,y=Y(last);g.fillStyle='#171d20';g.fillRect(px-wa-wb-8,y-10,wa+wb+8,20);txt(b,px-4,y,lastBuy?GRN:'#ee4f3b','right',F);txt(a,px-4-wb,y,'#fff','right',F)}
   g.restore();
   // ladder
   const sx=px+ax,vx=sx+cw;g.fillStyle='#1f2a2c';g.fillRect(px,top,ax+cw*2,mh);g.fillStyle='#263137';g.fillRect(0,0,W,top);
@@ -282,18 +290,18 @@ function draw(){
   const cob=[],sv=[];for(let j=j0;j<=j1;j++){cob.push([0,0]);sv.push([0,0])}
   if(synced){for(const e of bids){const c=cob[Math.floor(e[0]/R+1e-7)-j0];if(c)c[0]+=e[1]}for(const e of asks){const c=cob[Math.ceil(e[0]/R-1e-7)-j0];if(c)c[1]+=e[1]}}
   for(const e of svp){const c=sv[Math.round(e[0]*bucket/10/R)-j0];if(c){c[0]+=e[1][0];c[1]+=e[1][1]}}
-  const mc=Math.max(1e-9,...cob.map(v=>v[0]+v[1])),ms=Math.max(1e-9,...sv.map(v=>v[0]+v[1])),jl=Math.round(last/R);
+  const soft=(l,own)=>!ui.smooth||rh>12?l:l.map((v,i)=>[0,1].map(z=>{if(own&&!v[z])return 0;let a=0,w=0;for(let d=-2;d<=2;d++){const e=l[i+d];if(e&&(!own||e[z])){a+=e[z]*(3-Math.abs(d));w+=3-Math.abs(d)}}return w?a/w:0})),cs1=soft(cob,1),sv1=soft(sv,0),mc=Math.max(1e-9,...cs1.map(v=>v[0]+v[1])),ms=Math.max(1e-9,...sv1.map(v=>v[0]+v[1])),jl=Math.round(last/R);
   g.fillStyle='#2d3b3f';g.fillRect(px,RY(jl),ax+cw*2,rh);
-  cob.forEach((c,i)=>{const y=RY(i+j0),v=sv[i];let x=sx;for(const z of[[c[1],RED],[c[0],GRN]]){const w=z[0]/mc*cw*.84;g.fillStyle=z[1];g.fillRect(x,y,w,rh+.3);x+=w}
-    x=vx;for(const z of[[v[1],RED],[v[0],GRN]]){const w=z[0]/ms*cw*.84;g.fillStyle=z[1];g.fillRect(x,y,w,rh+.3);x+=w}});
-  const k1=[1,2,3,4,5,10,20,40,50,100].find(k=>k*rh>=(small?24:32))||100,k2=k1;
+  const sn=v=>Math.round(v*dp)/dp;cs1.forEach((c,i)=>{const y=sn(RY(i+j0)),bh=sn(RY(i+j0-1))-y,v=sv1[i];let x=sx;for(const z of[[c[1],RED],[c[0],GRN]]){const w=z[0]/mc*cw*.84;g.fillStyle=z[1];g.fillRect(x,y,w,bh);x+=w}
+    x=vx;for(const z of[[v[1],RED],[v[0],GRN]]){const w=z[0]/ms*cw*.84;g.fillStyle=z[1];g.fillRect(x,y,w,bh);x+=w}});
+  const k1=[1,2,5,10,20,50,100].find(k=>k*rh>=(small?24:29))||100,k2=k1;
   for(let j=Math.ceil(j0/k1)*k1;j<=j1;j+=k1){const y=Y(j*R);if(y<top+8||y>bot-6)continue;const c=cob[j-j0],v=sv[j-j0];
     if(j%k2===0&&Math.abs(y-Y(jl*R))>19)txt(fp(j*R),sx-4,y,'#c9d2d4','right',f2);if(c[0]+c[1])txt(fq(c[0]+c[1]),sx+3,y,'#e6eced','left',f2);if(v[0]+v[1])txt(fq(v[0]+v[1]),vx+3,y,'#e6eced','left',f2)}
   const ly=Y(jl*R);g.fillStyle='#263137';g.fillRect(px+1,ly-11,ax-2,22);g.strokeStyle=lastBuy?GRN:RED;g.lineWidth=2;g.strokeRect(px+2,ly-10,ax-4,20);txt(fp(jl*R),sx-4,ly,'#fff','right',f2);
   g.restore();g.strokeStyle='#36444a';g.lineWidth=1;for(const x of[sx,vx]){g.beginPath();g.moveTo(x+.5,0);g.lineTo(x+.5,bot);g.stroke()}
   // CVD
   const pts=[];let c=base;for(let t=firstSec;t<=curSec;t++){const s=S.get(t);if(t===anchor)offA=c;if(s)c+=s.b-s.s;if(t>=t0-1&&t<tE)pts.push([t,c])}for(const p of pts)p[1]-=offA;c-=offA;
-  let cl=1/0,cH=-1/0;for(const p of pts){cl=Math.min(cl,p[1]);cH=Math.max(cH,p[1])}if(!pts.length)cl=cH=c;cl=Math.min(cl,0);cH=Math.max(cH,0);if(cH-cl<1e-9){cH+=1;cl-=1}
+  let cl=1/0,cH=-1/0;for(const p of pts){cl=Math.min(cl,p[1]);cH=Math.max(cH,p[1])}if(!pts.length)cl=cH=c;if(cH-cl<1e-9){cH+=1;cl-=1}
   const pad=(cH-cl)*.08;cl-=pad;cH+=pad;const C=v=>ct+(cH-v)/(cH-cl)*ch,z0=C(0),neg=c<0,cc=neg?RED:GRN;
   g.fillStyle='#1b2526';g.fillRect(0,bot,W,22);g.fillStyle='#1f2a2c';g.fillRect(px,bot,W-px,H-bot);
   for(let t=Math.ceil(t0/gs)*gs;t<rt;t+=gs){const x=X(t);if(x>(gs<60?42:26)&&x<px-(gs<60?40:24))txt(hm(t,gs<60),x,bot+11,'#8b979b','center',F)}
@@ -305,15 +313,15 @@ function draw(){
   for(const n of[0,1]){g.save();g.beginPath();const zy=Math.max(ct-4,Math.min(cb+4,z0));if(n)g.rect(0,zy,px,cb+4-zy);else g.rect(0,ct-4,px,zy-ct+4);g.clip();g.strokeStyle=n?RED:GRN;g.lineWidth=3;g.lineJoin='miter';g.beginPath();let y0=null;for(const p of pts){const y=C(p[1]);if(y0===null)g.moveTo(X(p[0]),y);else{g.lineTo(X(p[0]),y0);g.lineTo(X(p[0]),y)}g.lineTo(Math.min(nowX,X(p[0]+1)),y);y0=y}g.stroke();g.restore()}
   if(nowX<px){g.strokeStyle=cc;g.lineWidth=3;g.setLineDash([26,22]);g.beginPath();g.moveTo(nowX,C(c));g.lineTo(px,C(c));g.stroke();g.setLineDash([])}
   g.strokeStyle='#e9eff1';g.lineWidth=1;g.beginPath();g.moveTo(lx+.5,bot+22);g.lineTo(lx+.5,H);g.stroke();
-  const cd=Math.max(0,Math.min(4,-Math.floor(Math.log10(cs*3)+1e-9))),k3=Math.max(1,Math.round(75/(cs/(cH-cl)*ch)));
-  for(let i=Math.ceil(cl/cs/k3)*k3;i*cs<cH;i+=k3){const y=C(i*cs)+11;if(y<H-6){const v=i*cs;txt(Math.abs(v)>=1e4?fq(v):v.toFixed(cd),lx+7,y,'#35b862','left',F)}}
+  const cd=Math.max(0,Math.min(4,-Math.floor(Math.log10(cs*3)+1e-9))),k3=Math.max(1,Math.round(100/(cs/(cH-cl)*ch)));
+  for(let i=Math.ceil(cl/cs/k3)*k3;i*cs<cH;i+=k3){const y=C(i*cs)+11;if(y<H-6){const v=i*cs;txt(Math.abs(v)>=1e4&&cs*k3>=100?fq(v):v.toFixed(cd),lx+7,y,'#35b862','left',F)}}
   g.restore();
   if(nowX<px){g.strokeStyle='#e9eff1';g.lineWidth=1;g.beginPath();g.moveTo(Math.round(nowX)+.5,top);g.lineTo(Math.round(nowX)+.5,H);g.stroke()}
   // gauge
   const gx=px+(W-px)/2,gm=$('gauge').value,big1='600 18px Roboto,system-ui,sans-serif',sm1='600 14px Roboto,system-ui,sans-serif',f0=Math.max(0,Math.min(1,(c-cl)/(cH-cl))),gh=ch-52;
   if(gm==='v'&&gh>30){g.fillStyle='#2a363b';g.beginPath();g.roundRect(gx-9,ct,18,gh,9);g.fill();g.fillStyle=cc;g.beginPath();g.roundRect(gx-9,ct+(1-f0)*(gh-20),18,20,5);g.fill();txt(fq(c),gx,cb-32,'#fff','center',big1);txt('CVD',gx,cb-10,cc,'center',sm1)}
   if(gm==='h'){const w=Math.min(110,(W-px)*.34),y=ct+ch*.4;g.fillStyle='#2a363b';g.beginPath();g.roundRect(gx-w/2,y-13,w,26,5);g.fill();g.fillStyle=cc;g.fillRect(gx-w/2+f0*(w-8),y-13,8,26);txt(fq(c),gx-w/2-10,y,'#fff','right',big1);txt('CVD',gx+w/2+12,y,cc,'left',sm1)}
-  if(gm==='c'){const q=Math.max(30,Math.min(ch*.38,(W-px)*.29)),y=ct+ch*.44,a0=Math.PI*.75,a1=Math.PI*2.25,am=Math.PI*1.5,mx=Math.max(Math.abs(cl),Math.abs(cH));g.lineWidth=7;g.lineCap='round';g.strokeStyle='#26323a';g.beginPath();g.arc(gx,y,q,a0,a1);g.stroke();const a=am+c/mx*(a1-am);g.strokeStyle=cc;g.beginPath();g.arc(gx,y,q,Math.min(am,a),Math.max(am,a));g.stroke();g.lineCap='butt';txt('CVD',gx,y-14,cc,'center',sm1);txt(fq(c),gx,y+10,'#fff','center',big1)}
+  if(gm==='c'){const q=Math.max(30,Math.min(ch*.38,(W-px)*.29)),y=ct+ch*.44,a0=Math.PI*.75,a1=Math.PI*2.25,am=Math.PI*1.5,mx=Math.max(Math.abs(cl),Math.abs(cH),Math.abs(c))||1;g.lineWidth=7;g.lineCap='round';g.strokeStyle='#26323a';g.beginPath();g.arc(gx,y,q,a0,a1);g.stroke();const a=am+c/mx*(a1-am);g.strokeStyle=cc;g.beginPath();g.arc(gx,y,q,Math.min(am,a),Math.max(am,a));g.stroke();g.lineCap='butt';txt('CVD',gx,y-14,cc,'center',sm1);txt(fq(c),gx,y+10,'#fff','center',big1)}
   if(gm==='t'){txt('CVD',gx,ct+ch*.4-16,cc,'center',sm1);txt(fq(c),gx,ct+ch*.4+14,'#fff','center','600 30px Roboto,system-ui,sans-serif')}
   // back-to-live button and crosshair
   const fb=$('fit');fb.style.left=Math.min(px-60,Math.max(8,px*(1-F0)-150))+'px';fb.style.top=bot-155+'px';$('tz').style.left=px-80+'px';$('tz').style.top=bot+28+'px';$('gear').style.left=px+4+'px';$('gear').style.top=bot+24+'px';
@@ -370,7 +378,7 @@ cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){fing.set(e.poi
 cv.addEventListener('pointermove',e=>{if(!fing.has(e.pointerId))return;fing.set(e.pointerId,[e.clientX,e.clientY]);if(fing.size!==2)return;drag=null;const [a,b]=[...fing.values()],n=[Math.max(40,Math.abs(a[0]-b[0])),Math.max(40,Math.abs(a[1]-b[1]))];if(gap){if(n[0]!==gap[0])zoomTime(gap[0]/n[0]);if(n[1]!==gap[1])zoomPrice(gap[1]/n[1])}gap=n});
 for(const x of['pointerup','pointercancel'])cv.addEventListener(x,e=>{fing.delete(e.pointerId);gap=null});
 // if the browser opened an old saved copy of this page, load the current one
-const VER='12';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
+const VER='13';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
 Object.assign(ui,J('ui',{}));
 const setMode=m=>{mode2=m;$('bBox').classList.toggle('on',m==='box');$('bPen').classList.toggle('on',m==='pen')},DN={c:'grouped volume',b:'big prints only',o:'off'};
 const paint=()=>{for(const [b,k] of[['bTip','tip'],['bCross','cross'],['bLink','link'],['lock','lock']]){$(b).classList.toggle('on',!!ui[k]);$(b).setAttribute('aria-pressed',!!ui[k])}$('shk').setAttribute('d',ui.lock?'M6.500 11V7a4 4 0 0 1 8 0v4':'M12 11V6a4 4 0 0 1 8 0v2');$('lock').title=ui.lock?'Locked: click to unlock the chart':'Lock the chart so it can\'t be moved or zoomed';$('bDot').title='Dots: '+DN[$('dots').value]+' (click to change)';store('ui',JSON.stringify(ui))};
@@ -380,7 +388,7 @@ $('bSet').onclick=()=>$('set').classList.toggle('on');
 $('bDot').onclick=()=>{const l=['c','b','o'];$('dots').value=l[(l.indexOf($('dots').value)+1)%3];$('dots').dispatchEvent(new Event('input'));paint()};$('dots').addEventListener('input',()=>paint());
 $('bTime').onclick=()=>{const l=[60,300,900,1800,3600,7200];setWin(l.find(x=>x>winF+1)||60);tell()};
 $('bPic').onclick=()=>{draw();cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=nameOf(sym)+'-'+hm(Date.now()/1000,1).replace(/:/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)})};
-for(const [k,n] of[['heat','Heatmap'],['dots','Volume dots'],['bars','Volume bars'],['lines','Bid and ask lines'],['marks','Drawn price lines']]){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=!!ui[k];c.onchange=()=>{ui[k]=c.checked?1:0;paint()};l.append(c,n);$('vis').append(l)}
+for(const [k,n] of[['heat','Heatmap'],['dots','Volume dots'],['bars','Volume bars'],['price','Price line'],['lines','Bid and ask lines'],['smooth','Smooth COB and SVP bars'],['marks','Drawn price lines']]){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=!!ui[k];c.onchange=()=>{ui[k]=c.checked?1:0;paint()};l.append(c,n);$('vis').append(l)}
 $('bEye').onclick=()=>{$('vis').style.left=Math.min(innerWidth-220,$('bEye').getBoundingClientRect().left)+'px';$('vis').classList.toggle('on')};
 const adder=on=>{for(const k of['sym','ex'])$(k).classList.toggle('on',!!on)},exSet=()=>{const b=$('ex').value==='bx';$('sym').placeholder=b?'UUUU, BTC':'Coin';b?$('sym').removeAttribute('list'):$('sym').setAttribute('list','syms');store('ex',$('ex').value)};
 $('ex').value=store('ex')||'bx';exSet();$('ex').onchange=()=>{exSet();$('sym').focus()};
