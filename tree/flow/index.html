@@ -18,15 +18,40 @@ button{cursor:pointer}button:hover{border-color:#8aa0aa}:focus-visible{outline:2
 header{position:absolute;right:12px;bottom:40px;z-index:3;display:none;flex-direction:column;align-items:stretch;gap:8px;width:290px;padding:14px;border:1px solid #43525a;border-radius:6px;box-shadow:0 8px 30px #000a}header.on{display:flex}
 header label{justify-content:space-between}header span{color:#b4c0c4;font-size:13px}
 #tz{position:absolute;display:flex;gap:4px}#tz button{width:34px;height:30px;padding:0;font-size:20px;line-height:26px;background:#263137}
+#bar,#tabs{display:flex;align-items:center;background:#1f282c;overflow-x:auto;overflow-y:hidden;flex:none;scrollbar-width:none}
+#bar{gap:4px;padding:5px 12px}#bar button{flex:none;width:44px;height:44px;padding:8px;border:2px solid transparent;border-radius:4px;background:none}#bar button:hover{background:#2c383e}#bar button.on{border-color:#1e88f0}
+#bar svg{display:block;width:24px;height:24px;fill:none;stroke:#fff;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}#bar i{flex:none;width:1px;height:36px;margin:0 8px;background:#3a474d}
+#lock{background:#1aa33a!important}#lock.on{background:#b8342a!important;border-color:transparent!important}
+.sl{flex:none;display:grid;gap:2px}.sl label{gap:6px}#bar .sl svg{width:16px;height:16px}#bar input[type=range]{width:96px;height:20px;border:0;background:none;accent-color:#1e88f0}
+#cm{flex:none;display:grid;gap:2px}#cm select{width:186px;height:22px;padding:0;color:transparent;border:2px solid #3a474d}#cm option{color:#fff;background:#171d20}#bar #heat{width:186px}
+#tabs{gap:2px;height:40px;border-bottom:1px solid #11171a}#tabs div{flex:none;display:flex;align-items:center;height:40px;padding:0 4px 0 18px;color:#aab6ba;font-weight:600;cursor:pointer}#tabs div.on{color:#fff;background:#263137;box-shadow:inset 0 -4px #1e88f0}
+#tabs button{border:0;background:none;color:#c9d2d4;font-size:19px;width:36px;height:36px;padding:0}#sym{display:none;margin-left:6px}#sym.on{display:block}
+#vis{position:absolute;z-index:4;top:98px;display:none;padding:12px 16px;border:1px solid #43525a;border-radius:6px;background:#263137;box-shadow:0 8px 30px #000a}#vis.on{display:grid;gap:10px}#vis input{width:18px;height:18px;accent-color:#1e88f0}
 #gear{position:absolute;padding:0;width:36px;height:36px;border:0;background:none;font-size:27px;line-height:36px;color:#dfe6e8}
 #fit{position:absolute;width:48px;height:48px;padding:12px;border:0;border-radius:50%;background:#0d1214b0;}#fit svg{display:block;width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2}
 </style></head><body>
+<nav id="bar" aria-label="Chart tools">
+<button id="bBox" title="Zoom by drag: draw a box around the area"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M12 8v8M8 12h8"/><circle cx="12" cy="12" r="6"/></svg></button><i></i>
+<button id="bPic" title="Save a picture of the chart"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8 10.5l7-4M8 13.5l7 4"/></svg></button>
+<button id="bSet" title="Chart settings"><svg viewBox="0 0 24 24"><path d="M3 21v-6h4v6M10 21V11h4v10M17 21V8h4v13M3 21h18M3 10l6-5 4 3 7-6"/></svg></button>
+<button id="bDot" title="Dots"><svg viewBox="0 0 24 24"><path d="M12 2l4 4-4 4-4-4zM12 14l4 4-4 4-4-4zM6 8l4 4-4 4-4-4zM18 8l4 4-4 4-4-4z"/></svg></button>
+<button id="bLink" title="Link: windows of this page zoom together"><svg viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg></button><i></i>
+<div class="sl"><label title="Heatmap brightness"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 7a5 5 0 0 1 0 10z" fill="#fff"/><path d="M12 1v2M12 21v2M1 12h2M21 12h2M4 4l1.500 1.500M18.500 18.500L20 20M20 4l-1.500 1.500M5.500 18.500L4 20"/></svg><input id="dim" type="range" min="0" max="1" step="0.02" value="1" aria-label="Heatmap brightness"></label>
+<label title="Dot size"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 10l5 4 5-4"/></svg><input id="dsz" type="range" min="0.3" max="2.2" step="0.05" value="1" aria-label="Dot size"></label></div><i></i>
+<button id="bPen" title="Draw price lines: click to add, click a line to remove"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></svg></button>
+<button id="bTip" title="Data tooltip"><svg viewBox="0 0 24 24"><path d="M12 3c5.500 0 9 3.500 9 8s-3.500 8-9 8c-1.200 0-2.300-.2-3.300-.5L4 21l1-4.500C3.700 15 3 13 3 11c0-4.500 3.500-8 9-8zM8 9h8M8 12h8M8 15h5"/></svg></button>
+<button id="bCross" title="Crosshair"><svg viewBox="0 0 24 24"><path d="M12 2v7M12 15v7M2 12h7M15 12h7"/></svg></button>
+<button id="bTime" title="Next time window"><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 14l3-4M9 2h6M12 2v4M19 6l1.500 1.500"/></svg></button>
+<button id="bEye" title="Show or hide parts of the chart"><svg viewBox="0 0 24 24"><path d="M2 9c3-5 17-5 20 0M2 9c1 2 3 3 5 3.500M22 9c-1 2-3 3-5 3.500"/><circle cx="12" cy="8.500" r="2"/><path d="M5 21v-4h3v4M10.500 21v-7h3v7M16 21v-5h3v5M3 21h18"/></svg></button>
+<button id="lock" title="Lock the chart so it can't be moved or zoomed"><svg viewBox="0 0 24 24"><path id="shk" d="M8 11V7a4 4 0 0 1 8 0"/><rect x="4" y="11" width="13" height="10" rx="1"/><path d="M10.500 15v2"/></svg></button><i></i>
+<div id="cm"><select id="map" title="Heatmap colours" aria-label="Heatmap colours"><option value="0">Classic</option><option value="1">Greyscale</option><option value="2">Fire</option></select><input id="heat" type="range" min="0.3" max="3" step="0.1" value="1" title="Heatmap contrast" aria-label="Heatmap contrast"></div>
+</nav>
+<div id="tabs"><button id="add" type="button" title="Add a coin" aria-label="Add a coin">+</button><input id="sym" type="text" list="syms" spellcheck="false" autocomplete="off" placeholder="Coin" aria-label="Coin"><datalist id="syms"></datalist></div>
+<div id="vis"></div>
 <header id="set">
-<label>Binance perp <input id="sym" type="text" list="syms" spellcheck="false" autocomplete="off"></label><datalist id="syms"></datalist>
 <label>Window <select id="win"><option value="60">1 min</option><option value="300">5 min</option><option value="900" selected>15 min</option><option value="1800">30 min</option><option value="3600">1 hour</option><option value="7200">2 hours</option><option id="cust" hidden></option></select></label>
 <label>Dots <select id="dots"><option value="c">Grouped volume</option><option value="b">Big prints only</option><option value="o">Off</option></select></label>
 <label>Rows <select id="rows"><option value="5">Fine</option><option value="10" selected>Normal</option><option value="24">Thick</option></select></label>
-<label>Heat <input id="heat" type="range" min="0.3" max="3" step="0.1" value="1"></label>
 <label>CVD <select id="gauge"><option value="c">Circle</option><option value="v">V bar</option><option value="h">H bar</option><option value="t">Text</option></select></label>
 <span id="cvdn"></span><span id="cov"></span><span id="lag"></span><span>Scroll: zoom time. Over the prices: zoom price. Drag: move. Double-click: reset.</span></header>
 <div id="wrap"><canvas id="c" aria-label="Order book heatmap, trades, resting orders, volume profile and cumulative volume delta"></canvas><button id="gear" type="button" title="Settings" aria-label="Settings">&#9881;&#xFE0E;</button><div id="tz"><button id="tm" type="button" title="Zoom time out" aria-label="Zoom time out">&minus;</button><button id="tp" type="button" title="Zoom time in" aria-label="Zoom time in">+</button></div><div id="tip"></div><button id="fit" type="button" title="Back to live" aria-label="Back to live"><svg viewBox="0 0 24 24"><path d="M5 4l12 8-12 8zM20 4v16"/></svg></button></div>
@@ -36,7 +61,8 @@ header label{justify-content:space-between}header span{color:#b4c0c4;font-size:1
 const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),N=600,KEEP=7300,REST='https://fapi.binance.com/fapi/v1/';
 const RED='#ee4f3b',GRN='#2ecc71',MONO='"Courier New",Courier,monospace';
 let F='16px '+MONO,runK=null,runV=0,curR=0,anchor=0,offA=0,refit=true,glide=0,openAt=0,priceSet=0,sym,gen=0,S,bids,asks,synced,lastU,buf,bucket,curSec,firstSec,base,svp,svpFrom,lastId,last,lastQ,lastBuy,depthAt=0,lag=0,cover,note='',socks=[],heatFrom=0;
-let F0=.38,fut=F0,skew=-1e15,img={},liveC=null,liveAt=0,winF=900,endT=null,auto=true,cen=0,span=0,mouse=null,drag=null,vmax=1,vcut=0,vmaxAt=0,L={},big=[];
+let ui={tip:1,cross:1,lock:0,link:0,heat:1,dots:1,bars:1,lines:1,marks:1},mode2='',box=null,marks=[],F0=.38,fut=F0,skew=-1e15,img={},liveC=null,liveAt=0,winF=900,endT=null,auto=true,cen=0,span=0,mouse=null,drag=null,vmax=1,vcut=0,vmaxAt=0,L={},big=[];
+const J=(k,d)=>{try{return JSON.parse(store(k))||d}catch(e){return d}};
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem('flow.'+k);localStorage.setItem('flow.'+k,v)}catch(e){return null}};
 const nice=x=>{const p=Math.pow(10,Math.floor(Math.log10(x)));for(const m of[1,2,5,10])if(m*p>=x*0.999)return m*p};
 const bi=p=>Math.floor(p/bucket+1e-7);
@@ -135,8 +161,11 @@ function socket(url,me,on,onclose){
     w.onclose=()=>{if(dead||me!==gen)return;onclose&&onclose();setTimeout(go,Math.min(15000,800*Math.pow(2,tries++)))}};
   go();return{kill(){dead=true;w&&w.close()},bounce(){w&&w.close()}};
 }
+function tabs(){let l=J('tabs',[]);if(!l.includes(sym)){l.push(sym);store('tabs',JSON.stringify(l))}
+  document.querySelectorAll('#tabs div').forEach(e=>e.remove());for(const s of l){const d=document.createElement('div'),x=document.createElement('button');d.className=s===sym?'on':'';d.append(s.replace(/(USDT|USDC)$/,'-$1')+':PERP@BINANCE',x);x.textContent='\u00d7';x.title='Close';x.setAttribute('aria-label','Close '+s);
+    d.onclick=()=>s!==sym&&start(s);x.onclick=e=>{e.stopPropagation();l=l.filter(y=>y!==s);if(!l.length)return;store('tabs',JSON.stringify(l));s===sym?start(l[l.length-1]):tabs()};$('add').before(d)}}
 function start(s){
-  socks.forEach(x=>x.kill());const me=++gen;sym=s;store('sym',s);$('sym').value=s;document.title=s+' order flow';
+  socks.forEach(x=>x.kill());const me=++gen;sym=s;store('sym',s);marks=J('marks.'+s,[]);$('sym').classList.remove('on');tabs();$('sym').value=s;document.title=s+' order flow';
   S=new Map;bids=new Map;asks=new Map;svp=new Map;big=[];buf=[];synced=false;bucket=0;curSec=0;firstSec=null;base=0;svpFrom=0;lastId=-1;last=0;cover=null;note='';runK=null;runV=0;anchor=offA=0;refit=true;glide=priceSet=0;openAt=Date.now();$('nm').textContent=s+' perp';auto=true;endT=null;fut=F0;img={};liveC=null;cen=span=0;depthAt=Date.now();depth.t=0;
   const lo=s.toLowerCase();let nextId=null;heatFrom=0;
   socks=[socket('wss://fstream.binance.com/public/stream?streams='+lo+'@depth@100ms',me,d=>depth(d,me),()=>{synced=false;resync(me)}),
@@ -148,8 +177,9 @@ function start(s){
   fetch(REST+'aggTrades?symbol='+s+'&limit=1').then(r=>r.json()).then(a=>{if(me===gen&&nextId===null&&a[0])onTrade(a[0])}).catch(()=>{});
   resync(me);restore(me,s);
 }
-const LUT=new Uint32Array(256);{const c=[[0,24,44,58],[.22,26,66,94],[.44,30,92,130],[.56,138,154,158],[.66,155,155,120],[.77,168,154,30],[.88,168,97,30],[1,168,30,34]];
-  for(let i=0;i<256;i++){const t=i/255;let k=1;while(c[k][0]<t)k++;const a=c[k-1],b=c[k],f=(t-a[0])/(b[0]-a[0]),m=j=>Math.round(a[j]+(b[j]-a[j])*f);LUT[i]=(255<<24)|(m(3)<<16)|(m(2)<<8)|m(1)}}
+const MAPS=[[[0,24,44,58],[.22,26,66,94],[.44,30,92,130],[.56,138,154,158],[.66,155,155,120],[.77,168,154,30],[.88,168,97,30],[1,168,30,34]],[[0,38,44,47],[1,240,244,245]],[[0,50,16,20],[.4,140,30,24],[.7,214,110,26],[1,255,236,150]]];
+const LUT=new Uint32Array(256),setMap=()=>{const c=MAPS[+$('map').value]||MAPS[0];for(let i=0;i<256;i++){const t=i/255;let k=1;while(c[k][0]<t)k++;const a=c[k-1],b=c[k],f=(t-a[0])/(b[0]-a[0]),m=j=>Math.round(a[j]+(b[j]-a[j])*f);LUT[i]=(255<<24)|(m(3)<<16)|(m(2)<<8)|m(1)}
+  img={};$('map').style.background='linear-gradient(90deg,#171d20,'+c.map(x=>'rgb('+x.slice(1).join()+') '+(12+x[0]*88)+'%').join()+')'};
 const off=document.createElement('canvas'),og=off.getContext('2d');
 // Small resting size stays dark; only size above the cut is coloured.
 const shade=v=>{const x=(v*$('heat').value-vcut)/(vmax-vcut||1);return x<=0?0:LUT[Math.round((.14+.86*Math.pow(Math.min(1,x),.85))*255)]};
@@ -183,26 +213,28 @@ function draw(){
   if(n&&img.key!==key){img.key=key;off.width=n*2;off.height=nr;const im=og.createImageData(n*2,nr),d32=new Uint32Array(im.data.buffer);
     for(let c=0;c<n*2;c++){const t=t0+(c>>1),s=S.get(t),h=(s&&(c&1?s.h||(t===curSec?live:null):s.g||s.h))||(t===curSec&&!endT?live:null);if(!h)continue;rowsOf(h,m);for(let q=0;q<nr;q++){const v=h.v[j1-q-h.ro];if(v>0)d32[q*n*2+c]=shade(v)}}
     og.putImageData(im,0,0)}
-  g.imageSmoothingEnabled=false;if(n)g.drawImage(off,X(t0),RY(j1),n*pps,nr*rh);
-  if(nowX<px){g.fillStyle='#171d20';g.fillRect(nowX,top,px-nowX,mh);if(lv)for(let j=j0;j<=j1;j++){const u=shade(lv.v[j-lv.ro]||0);if(u){g.fillStyle=css(u);g.fillRect(nowX,RY(j),px-nowX,rh+.3)}}}
-  if(rh>=8){g.strokeStyle='#27343880';g.lineWidth=1;for(let j=j0;j<=j1;j++){const y=Math.round(RY(j))+.5;g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke()}}
+  g.imageSmoothingEnabled=false;g.globalAlpha=+$('dim').value;if(n&&ui.heat)g.drawImage(off,X(t0),RY(j1),n*pps,nr*rh);
+  if(nowX<px){g.globalAlpha=1;g.fillStyle='#171d20';g.fillRect(nowX,top,px-nowX,mh);g.globalAlpha=+$('dim').value;if(lv&&ui.heat)for(let j=j0;j<=j1;j++){const u=shade(lv.v[j-lv.ro]||0);if(u){g.fillStyle=css(u);g.fillRect(nowX,RY(j),px-nowX,rh+.3)}}}
+  g.globalAlpha=1;if(rh>=8){g.strokeStyle='#27343880';g.lineWidth=1;for(let j=j0;j<=j1;j++){const y=Math.round(RY(j))+.5;g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke()}}
   const gs=[5,10,15,30,60,120,300,900,1800].find(s=>s*pps>=(small?80:190))||3600,ct=bot+26,cb=H-6,ch=cb-ct;
   const vgrid=(a,b,c)=>{g.strokeStyle=c;g.lineWidth=3;g.setLineDash([3,4]);for(let t=Math.ceil(t0/gs)*gs;t<rt;t+=gs){const x=Math.round(X(t));g.beginPath();g.moveTo(x,a);g.lineTo(x,b);g.stroke()}g.setLineDash([])};
   vgrid(top,bot,'#7d898c');
   const group=w=>{const gw=[1,2,5,10,15,20,30,60,120,180,300,600].find(s=>s*pps>=w)||600,G=[];let mv=0;
     for(let t=Math.floor(Math.max(t0,firstSec)/gw)*gw;t<tE;t+=gw){let b=0,s=0,pv=0,tv=0;for(let k=t;k<t+gw;k++){const e=S.get(k);if(e){b+=e.b;s+=e.s;pv+=e.pv;tv+=(k+.5)*(e.b+e.s)}}
       if(b+s){G.push({b,s,t,at:tv/(b+s),p:pv/(b+s)});mv=Math.max(mv,b+s)}}return{G,mv,gw}},B=group(15),D=group(small?24:30);
-  for(const e of B.G){const h=Math.max(1,(e.b+e.s)/B.mv*mh*.17),x=X(e.t)+1;g.fillStyle=e.b>=e.s?'#3cb56c':'#c0493c';g.fillRect(x,bot-h,Math.max(1,Math.min(B.gw*pps-1,nx-x)),h)}
+  if(ui.bars)for(const e of B.G){const h=Math.max(1,(e.b+e.s)/B.mv*mh*.17),x=X(e.t)+1;g.fillStyle=e.b>=e.s?'#3cb56c':'#c0493c';g.fillRect(x,bot-h,Math.max(1,Math.min(B.gw*pps-1,nx-x)),h)}
   // best ask above best bid, snapped to rows; dashed on the future side
-  for(const side of[1,0]){g.strokeStyle=side?GRN:RED;g.lineWidth=3;g.lineJoin='miter';g.beginPath();let pen=0,A=0,Q=0;
+  if(ui.lines)for(const side of[1,0]){g.strokeStyle=side?GRN:RED;g.lineWidth=3;g.lineJoin='miter';g.beginPath();let pen=0,A=0,Q=0;
     for(let t=Math.max(t0-1,firstSec);t<tE;t++){const s=S.get(t),e=!endT&&t===curSec&&live?live:s&&s.h;let b=0,a=0;if(e){b=e.bb;a=e.ba}else if(s&&s.lo<1/0){b=s.lo;a=s.hi}
       if(b){Q=Math.floor(b/R+1e-7)*R;A=Math.max(Q+R,Math.ceil(a/R-1e-7)*R)}if(!A)continue;
       const x=X(t),y=Y(side?Q:A);if(!pen){g.moveTo(x,y);pen=1}else g.lineTo(x,y);g.lineTo(Math.min(nowX,X(t+1)),y)}g.stroke();
     if(live&&nowX<px){const q=Math.floor(live.bb/R+1e-7)*R,y=Y(side?q:Math.max(q+R,Math.ceil(live.ba/R-1e-7)*R));g.setLineDash([24,24]);g.lineDashOffset=0;g.beginPath();g.moveTo(nowX,y);g.lineTo(px,y);g.stroke();g.setLineDash([])}}
   const ball=(x,y,r,buy)=>{const q=g.createRadialGradient(x-r*.35,y-r*.4,r*.05,x,y,r);const c=buy?['120,245,160','46,204,113','16,82,46']:['255,140,120','231,76,60','96,24,18'];q.addColorStop(0,'rgba('+c[0]+',.85)');q.addColorStop(.45,'rgba('+c[1]+',.72)');q.addColorStop(1,'rgba('+c[2]+',.8)');g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
-  const mode=$('dots').value,mr=small?18:27;
+  const mode=ui.dots?$('dots').value:'o',mr=(small?18:27)*$('dsz').value;
   if(mode==='c')for(const e of D.G){const v=(e.b+e.s)/D.mv;if(v>.14)ball(Math.min(nowX,X(e.at)),Y(e.p),mr*Math.sqrt(v),e.b>=e.s)}
   if(mode==='b'){const v=big.filter(e=>e[0]>=t0&&e[0]<tE).sort((a,b)=>b[2]-a[2]).slice(0,60);v.forEach(e=>ball(X(e[0]+.5),Y(e[1]),Math.max(4,mr*Math.sqrt(e[2]/v[0][2])),!e[3]))}
+  if(ui.marks)for(const p of marks){const y=Math.round(Y(p))+.5;g.strokeStyle='#4da3ff';g.lineWidth=2;g.beginPath();g.moveTo(0,y);g.lineTo(px,y);g.stroke();txt(fp(p),6,y-10,'#4da3ff','left',f2)}
+  if(box&&mouse){g.fillStyle='#1e88f033';g.strokeStyle='#2ecc71';g.lineWidth=1;g.setLineDash([4,3]);g.fillRect(box.x,box.y,mouse.x-box.x,mouse.y-box.y);g.strokeRect(box.x,box.y,mouse.x-box.x,mouse.y-box.y);g.setLineDash([])}
   const fd=g.createLinearGradient(px-24,0,px,0);fd.addColorStop(0,'#171d2000');fd.addColorStop(1,'#171d20');g.fillStyle=fd;g.fillRect(px-24,top,24,mh);
   {const a=fq(runV),b='('+fq(lastQ)+')';g.font=F;const wb=g.measureText(b).width,wa=g.measureText(a).width,y=Y(Math.round(last/R)*R);g.fillStyle='#171d20';g.fillRect(px-wa-wb-8,y-10,wa+wb+8,20);txt(b,px-4,y,lastBuy?GRN:'#ee4f3b','right',F);txt(a,px-4-wb,y,'#fff','right',F)}
   g.restore();
@@ -249,12 +281,12 @@ function draw(){
   // back-to-live button and crosshair
   const fb=$('fit');fb.style.left=Math.min(px-60,Math.max(8,px*(1-F0)-150))+'px';fb.style.top=bot-155+'px';$('tz').style.left=px-80+'px';$('tz').style.top=bot+28+'px';$('gear').style.left=px+4+'px';$('gear').style.top=bot+24+'px';
   const tip=$('tip');if(mouse&&!drag&&mouse.x<px&&mouse.y>top){const t=rt-(px-mouse.x)/pps,on=mouse.y<bot;
-    g.lineWidth=1;g.strokeStyle='#fff';g.beginPath();g.moveTo(Math.round(mouse.x)+.5,top);g.lineTo(Math.round(mouse.x)+.5,H);const yy=Math.round(mouse.y)+.5;g.moveTo(0,yy);g.lineTo(on?W:px,yy);g.stroke();
-    const s=hm(t,1),x=Math.max(50,Math.min(px-50,mouse.x));g.fillStyle='#171d20';g.fillRect(x-52,bot,104,22);g.strokeStyle='#dfe6e8';g.strokeRect(x-51.5,bot+.5,103,21);txt(s,x,bot+11,'#fff','center',F);
+    if(ui.cross){g.lineWidth=1;g.strokeStyle='#fff';g.beginPath();g.moveTo(Math.round(mouse.x)+.5,top);g.lineTo(Math.round(mouse.x)+.5,H);const yy=Math.round(mouse.y)+.5;g.moveTo(0,yy);g.lineTo(on?W:px,yy);g.stroke()}
+    const s=hm(t,1);g.lineWidth=1;const x=Math.max(50,Math.min(px-50,mouse.x));g.fillStyle='#171d20';g.fillRect(x-52,bot,104,22);g.strokeStyle='#dfe6e8';g.strokeRect(x-51.5,bot+.5,103,21);txt(s,x,bot+11,'#fff','center',F);
     if(on){const j=Math.round((pt-(mouse.y-top)/mh*span)/R),q=S.get(Math.floor(t)),hh=t>=now?live:q&&(t%1<.5&&q.g||q.h),v=hh?rowsOf(hh,m).v[j-hh.ro]||0:null,d=new Date(t*1000);
       g.fillStyle='#171d20';g.fillRect(px+1,mouse.y-11,ax-2,22);g.strokeRect(px+1.5,mouse.y-10.5,ax-3,21);txt(fp(j*R),sx-4,mouse.y,'#fff','right',f2);
       tip.textContent=d.getDate()+'-'+d.toLocaleString('en',{month:'short'})+'-'+d.getFullYear()+'\n'+s+(t>=now?' (now)':'')+'\n'+(v===null?'Order book not recorded':(j*R>=hh.ba?'ASK':'BID')+' ~'+fq(v)+' at '+fp(j*R))+(q&&t<now?'\nBought '+fq(q.b)+'  Sold '+fq(q.s):'');
-      tip.style.display='block';tip.style.left=(mouse.x>px-230?mouse.x-215:mouse.x+28)+'px';tip.style.top=(mouse.y<top+110?mouse.y+20:mouse.y-105)+'px'}else tip.style.display='none'}else tip.style.display='none';
+      tip.style.display=ui.tip?'block':'none';tip.style.left=(mouse.x>px-230?mouse.x-215:mouse.x+28)+'px';tip.style.top=(mouse.y<top+110?mouse.y+20:mouse.y-105)+'px'}else tip.style.display='none'}else tip.style.display='none';
   $('cvdn').textContent='CVD counts from 0 at '+hm(anchor||curSec)+', SVP since '+hm(svpFrom)+(heatFrom?', heatmap since '+hm(heatFrom):'');
 }
 function status(){
@@ -275,16 +307,22 @@ cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();mouse={
   if(drag.v){auto=false;cen=drag.c+dy/L.mh*span}
   if(drag.h)setEnd(drag.rt-dx/drag.pps)});
 cv.addEventListener('pointerleave',()=>{mouse=null});
-cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect();$('set').classList.remove('on');drag={z:cv.style.cursor,span,win:winF,x:e.clientX-r.left,y:e.clientY-r.top,c:cen,rt:L.rt,pps:L.pps};cv.setPointerCapture(e.pointerId)});
-for(const x of['pointerup','pointercancel'])cv.addEventListener(x,()=>{drag=null});
+cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),qx=e.clientX-r.left,qy=e.clientY-r.top;$('vis').classList.remove('on');
+  if(mode2&&L.mh&&qx<L.px&&qy>L.top&&qy<L.bot){if(mode2==='box')box={x:qx,y:qy};else{const p=L.pt-(qy-L.top)/L.mh*span,h=marks.findIndex(m=>Math.abs(m-p)/span*L.mh<7);if(h<0)marks.push(Math.round(p/bucket*5)*bucket/5);else marks.splice(h,1);store('marks.'+sym,JSON.stringify(marks))}return}
+  if(ui.lock)return;$('set').classList.remove('on');drag={z:cv.style.cursor,span,win:winF,x:e.clientX-r.left,y:e.clientY-r.top,c:cen,rt:L.rt,pps:L.pps};cv.setPointerCapture(e.pointerId)});
+for(const x of['pointerup','pointercancel'])cv.addEventListener(x,()=>{if(drag)tell();drag=null;if(box&&mouse&&x==='pointerup'&&Math.abs(mouse.x-box.x)>12&&Math.abs(mouse.y-box.y)>12){
+  const T=x=>L.rt-(L.px-Math.max(0,Math.min(L.px,x)))/L.pps,P=y=>L.pt-(Math.max(L.top,Math.min(L.bot,y))-L.top)/L.mh*span,a=T(Math.min(box.x,mouse.x)),b=T(Math.max(box.x,mouse.x)),h=P(Math.min(box.y,mouse.y)),l=P(Math.max(box.y,mouse.y));
+  setWin((b-a)*(1-F0));const pp=L.px*(1-F0)/winF;if(b>L.now){fut=Math.min(.85,(b-L.now)*pp/L.px);endT=null}else endT=b;span=Math.max(bucket*15,h-l);cen=(h+l)/2;auto=false;priceSet=1;setMode('')}box=null});
 // Right edge of the view: past the live line it widens the future area, before it the chart holds still.
 const setEnd=t=>{if(t>L.now){fut=Math.min(.85,(t-L.now)*L.pps/L.px);if(Math.abs(fut-F0)<.012)fut=F0;endT=null}else endT=Math.max(firstSec+Math.min(10,curSec-firstSec),t);vmaxAt=0};
 const setWin=v=>{winF=Math.max(20,Math.min(7200,v||900));const w=Math.round(winF),o=[...$('win').options].find(o=>o.id!=='cust'&&+o.value===w);if(o)$('win').value=o.value;else{const c=$('cust'),q=Math.floor(w/60);c.value=w;c.textContent=w<60?w+' sec':q<60?q+' min'+(w%60&&q<10?' '+w%60+' s':''):(w/3600).toFixed(1)+' hours';c.selected=true}store('zoom',w);vmaxAt=0};
-const zoomPrice=(f,my)=>{const y=auto&&!endT||my===undefined?(L.pt-last)/span*L.mh:my-L.top,p=L.pt-y/L.mh*span,s=Math.max(bucket*15,Math.min(last*.055,span*f));priceSet=1;glide=0;span=s;cen=p+y/L.mh*s-s/2;vmaxAt=0};
-const zoomTime=(f,mx)=>{const a=(L.px-(mx===undefined?L.px/2:mx))/L.pps,w0=winF;setWin(winF*f);if(endT)endT=Math.min(L.now,endT+a*(winF/w0-1))};
+const zoomPrice=(f,my)=>{if(ui.lock)return;const y=auto&&!endT||my===undefined?(L.pt-last)/span*L.mh:my-L.top,p=L.pt-y/L.mh*span,s=Math.max(bucket*15,Math.min(last*.055,span*f));priceSet=1;glide=0;span=s;cen=p+y/L.mh*s-s/2;vmaxAt=0};
+const zoomTime=(f,mx)=>{if(ui.lock)return;const a=(L.px-(mx===undefined?L.px/2:mx))/L.pps,w0=winF;setWin(winF*f);if(endT)endT=Math.min(L.now,endT+a*(winF/w0-1));tell()};
+const chan=self.BroadcastChannel?new BroadcastChannel('flow'):null,tell=()=>{if(ui.link&&chan)chan.postMessage({w:winF,e:endT})};
+if(chan)chan.onmessage=e=>{if(ui.link&&L.mh){setWin(e.data.w);endT=e.data.e}};
 $('wrap').addEventListener('wheel',e=>{e.preventDefault();if(!L.mh)return;const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,pinch=e.ctrlKey&&Math.abs(e.deltaY)<50&&!e.deltaMode,d=(e.deltaY||e.deltaX)*(e.deltaMode===1?33:e.deltaMode?400:1),f=Math.exp(Math.max(-.35,Math.min(.35,d*(pinch?.012:.003))));
   if(!e.shiftKey&&mx>L.px&&my<L.bot)zoomPrice(f,my);else{zoomTime(f,Math.min(mx,L.px));if(e.ctrlKey)zoomPrice(f,my)}},{passive:false});
-addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName)||!L.mh)return;const k=e.key;if(k==='+'||k==='=')zoomTime(.8);else if(k==='-')zoomTime(1.25);else if(k==='Escape')$('set').classList.remove('on')});
+addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName)||!L.mh)return;const k=e.key;if(k==='+'||k==='=')zoomTime(.8);else if(k==='-')zoomTime(1.25);else if(k==='Escape'){$('set').classList.remove('on');$('vis').classList.remove('on');setMode('')}});
 $('tp').onclick=()=>zoomTime(.75);$('tm').onclick=()=>zoomTime(1/.75);
 // two fingers on a touchscreen: spread sideways for time, up and down for price
 const fing=new Map;let gap=null;
@@ -292,14 +330,27 @@ cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){fing.set(e.poi
 cv.addEventListener('pointermove',e=>{if(!fing.has(e.pointerId))return;fing.set(e.pointerId,[e.clientX,e.clientY]);if(fing.size!==2)return;drag=null;const [a,b]=[...fing.values()],n=[Math.max(40,Math.abs(a[0]-b[0])),Math.max(40,Math.abs(a[1]-b[1]))];if(gap){if(n[0]!==gap[0])zoomTime(gap[0]/n[0]);if(n[1]!==gap[1])zoomPrice(gap[1]/n[1])}gap=n});
 for(const x of['pointerup','pointercancel'])cv.addEventListener(x,e=>{fing.delete(e.pointerId);gap=null});
 // if the browser opened an old saved copy of this page, load the current one
-const VER='8';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
+const VER='9';fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const v=(t.match(/const VER='(\d+)'/)||[])[1];if(v&&+v>+VER&&!location.search.includes('v='+v))location.replace(location.pathname+'?v='+v)}).catch(()=>{});
+Object.assign(ui,J('ui',{}));
+const setMode=m=>{mode2=m;$('bBox').classList.toggle('on',m==='box');$('bPen').classList.toggle('on',m==='pen')},DN={c:'grouped volume',b:'big prints only',o:'off'};
+const paint=()=>{for(const [b,k] of[['bTip','tip'],['bCross','cross'],['bLink','link'],['lock','lock']]){$(b).classList.toggle('on',!!ui[k]);$(b).setAttribute('aria-pressed',!!ui[k])}$('shk').setAttribute('d',ui.lock?'M6.500 11V7a4 4 0 0 1 8 0v4':'M12 11V6a4 4 0 0 1 8 0v2');$('lock').title=ui.lock?'Locked: click to unlock the chart':'Lock the chart so it can\'t be moved or zoomed';$('bDot').title='Dots: '+DN[$('dots').value]+' (click to change)';store('ui',JSON.stringify(ui))};
+for(const [b,k] of[['bTip','tip'],['bCross','cross'],['bLink','link'],['lock','lock']])$(b).onclick=()=>{ui[k]=ui[k]?0:1;paint()};
+$('bBox').onclick=()=>setMode(mode2==='box'?'':'box');$('bPen').onclick=()=>setMode(mode2==='pen'?'':'pen');
+$('bSet').onclick=()=>$('set').classList.toggle('on');
+$('bDot').onclick=()=>{const l=['c','b','o'];$('dots').value=l[(l.indexOf($('dots').value)+1)%3];$('dots').dispatchEvent(new Event('input'));paint()};$('dots').addEventListener('input',()=>paint());
+$('bTime').onclick=()=>{const l=[60,300,900,1800,3600,7200];setWin(l.find(x=>x>winF+1)||60);tell()};
+$('bPic').onclick=()=>{draw();cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=sym+'-'+hm(Date.now()/1000,1).replace(/:/g,'')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)})};
+for(const [k,n] of[['heat','Heatmap'],['dots','Volume dots'],['bars','Volume bars'],['lines','Bid and ask lines'],['marks','Drawn price lines']]){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=!!ui[k];c.onchange=()=>{ui[k]=c.checked?1:0;paint()};l.append(c,n);$('vis').append(l)}
+$('bEye').onclick=()=>{$('vis').style.left=Math.min(innerWidth-220,$('bEye').getBoundingClientRect().left)+'px';$('vis').classList.toggle('on')};
+$('add').onclick=()=>{const i=$('sym');i.classList.toggle('on');i.value='';i.focus()};
 $('gear').onclick=()=>$('set').classList.toggle('on');
 const live0=()=>{auto=true;endT=null;fut=F0;refit=true;priceSet=0;vmaxAt=0};$('fit').onclick=live0;cv.ondblclick=live0;
 setWin(+store('zoom')||1800);$('win').addEventListener('input',()=>setWin(+$('win').value));
-for(const k of['dots','heat','rows','gauge']){const v=store(k);if(v&&(k==='heat'||[...$(k).options].some(o=>o.value===v)))$(k).value=v;$(k).addEventListener('input',()=>{store(k,$(k).value);vmaxAt=0})}
+for(const k of['dots','heat','rows','gauge','dim','dsz','map']){const v=store(k);if(v&&(/heat|dim|dsz/.test(k)||[...$(k).options].some(o=>o.value===v)))$(k).value=v;$(k).addEventListener('input',()=>{store(k,$(k).value);vmaxAt=0})}
+setMap();$('map').addEventListener('input',setMap);paint();
 let known=null;
-$('sym').addEventListener('change',()=>{let s=$('sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(!s)return;if(known&&!known.has(s)&&known.has(s+'USDT'))s+='USDT';if(known&&!known.has(s)){note=s+' is not a Binance perpetual';$('sym').value=sym;return}if(s!==sym)start(s)});
-$('sym').addEventListener('focus',()=>$('sym').select());
+$('sym').addEventListener('change',()=>{let s=$('sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');if(!s)return;if(known&&!known.has(s)&&known.has(s+'USDT'))s+='USDT';if(known&&!known.has(s)){note=s+' is not a Binance perpetual';$('sym').value=sym;return}if(s!==sym)start(s);else $('sym').classList.remove('on')});
+$('sym').addEventListener('blur',()=>setTimeout(()=>$('sym').classList.remove('on'),150));
 fetch(REST+'ticker/bookTicker').then(r=>r.json()).then(a=>{known=new Set(a.map(x=>x.symbol));for(const s of[...known].filter(s=>/^[A-Z0-9]+$/.test(s)).sort()){const o=document.createElement('option');o.value=s;$('syms').append(o)}}).catch(()=>{});
 start(store('sym')||'BTCUSDT');setInterval(status,500);setInterval(widen,20000);setInterval(flush,3000);addEventListener('pagehide',flush);requestAnimationFrame(loop);
 }
