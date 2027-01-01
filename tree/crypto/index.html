@@ -15,11 +15,14 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 #more{min-height:calc(100vh - 34px)}
 #warn{color:#f0b429;font-weight:600}
 #warn button{margin-left:8px;border-color:#f0b429}
+#eyeUp{border-color:#2fa36b!important}#eyeDown{border-color:#d0505a!important}
+#eye{margin-left:auto;display:flex;gap:6px;align-items:center}
+#eyeText{color:#9fb0b7}
 #note{padding:14px 12px;color:#9fb0b7}
 </style></head><body>
 <!-- ONE TEMPLATE. The chart is the flow page itself, never a copy. Anything extra goes below it, in SETS. -->
 <iframe id="chart" src="/tree/flow/" title="Chart"></iframe>
-<nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button></nav>
+<nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button><span id="eye"><span id="eyeText" role="status"></span><button id="eyeUp" type="button">I see UP</button><button id="eyeDown" type="button">I see DOWN</button></span></nav>
 <div id="more"><p id="note">Scroll here to load.</p></div>
 <script>(()=>{"use strict";
 const $=i=>document.getElementById(i),chart=$("chart"),more=$("more");
@@ -61,6 +64,34 @@ function alertBar(t,b){const e=$("warn");e.textContent=t;if(t&&b){const x=docume
 async function watch(){try{const r=await ask("/mm/status");if(!r.ok)return;const s=await r.json();if(!s.moomoo){alertBar("Stock data is off: moomoo is not connected.",true);return}
  const d=LASTS-(Date.now()-s.connectedAt)/864e5;alertBar(d<=0?"Stock data has probably stopped: moomoo permission ended.":d<=EARLY?"moomoo permission ends in "+(d<1?"less than a day.":Math.ceil(d)+" days."):"",true)}catch{}}
 watch();setInterval(watch,6e5);addEventListener("focus",watch);
+// Eye test: the owner says UP or DOWN before the move. Saved with the book at that second, scored after 1, 5 and 15 min. No orders, nothing can be deleted from the page.
+const EYE="eye.calls",GOAL=100,WAIT=3e5,MARKS=[1,5,15];let eyeMsg="",eyeTill=0,eyeBusy=false;
+const calls=()=>{try{return JSON.parse(localStorage.getItem(EYE))||[]}catch{return[]}},keep=a=>localStorage.setItem(EYE,JSON.stringify(a));
+const coinApi=k=>/^[A-Z0-9]+USDT$/.test(k)?"https://fapi.binance.com/fapi/v1/":/^SP:[A-Z0-9]+USDT$/.test(k)?"https://api.binance.com/api/v3/":"";
+const getJ=async p=>{const r=await p;if(!r.ok)throw Error("no data");return r.json()};
+const sum=a=>a.reduce((x,y)=>x+y,0);
+function nyOpen(){const p=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short",hour:"numeric",minute:"numeric",hourCycle:"h23"}).formatToParts(new Date).map(x=>[x.type,x.value])),m=p.hour*60+ +p.minute;return!/Sat|Sun/.test(p.weekday)&&m>=570&&m<960}
+async function book(k){const t=tick(k);let b,a,from;
+ if(k.startsWith("EQ:")){if(!nyOpen())throw Error("The stock market is closed.");const d=(await getJ(ask("/mm/book?symbol="+encodeURIComponent(t)))).data,v=((Array.isArray(d)?d[0]:d).books||[]).filter(x=>x.bid_list?.length&&x.ask_list?.length);
+  if(!v.some(x=>x.exchange==="NASDAQ"))throw Error("No live order book.");from=v.map(x=>x.exchange).join("+");const add=s=>{const m=new Map;v.forEach(x=>x[s].forEach(l=>m.set(+l.price,(m.get(+l.price)||0)+ +l.volume)));return[...m]};b=add("bid_list");a=add("ask_list")}
+ else{const u=coinApi(k);if(!u)throw Error("Works for Binance coins and US stocks only.");const d=await getJ(fetch(u+"depth?symbol="+t+"&limit=50"));b=d.bids.map(x=>x.map(Number));a=d.asks.map(x=>x.map(Number));from="BINANCE"}
+ b.sort((x,y)=>y[0]-x[0]);a.sort((x,y)=>x[0]-y[0]);const bid=b[0][0],of=a[0][0];if(!(of>=bid)||(of-bid)/of>.01)throw Error("The order book looks wrong. Not saved.");
+ return{mid:(bid+of)/2,spread:of-bid,bids:b.slice(0,20),asks:a.slice(0,20),from}}
+async function flow(k){const t=tick(k);try{if(k.startsWith("EQ:")){const l=(await getJ(ask("/mm/trades?symbol="+encodeURIComponent(t)))).data.ticker_list.filter(x=>Date.now()-x.time<3e5),f=s=>sum(l.filter(x=>x.ticker_direction===s).map(x=>+x.volume));return{buy:f("BUY"),sell:f("SELL"),from:"last "+l.length+" trades"}}
+ const c=await getJ(fetch(coinApi(k)+"klines?symbol="+t+"&interval=1m&limit=5")),buy=sum(c.map(x=>+x[9]));return{buy,sell:sum(c.map(x=>+x[5]))-buy,from:"5 min"}}catch{return null}}
+async function late(k,at){if(k.startsWith("EQ:"))return null;const c=(await getJ(fetch(coinApi(k)+"klines?symbol="+tick(k)+"&interval=1m&startTime="+Math.floor(at/6e4)*6e4+"&limit=1")))[0];return c&&Math.abs(c[0]-at)<=6e4?+(at%6e4<3e4?c[1]:c[4]):null}
+function say(t){eyeMsg=t;eyeTill=Date.now()+6000;eyeShow()}
+async function call(dir){const k=key;if(eyeBusy||!k)return;const l=calls().filter(c=>c.k===k).pop(),left=l?WAIT-(Date.now()-l.at):0;if(left>0)return say("Next call in "+Math.ceil(left/6e4)+" min.");
+ eyeBusy=true;try{const at=Date.now(),[b,f]=await Promise.all([book(k),flow(k)]);if(Date.now()-at>5000)throw Error("Data too slow. Not saved.");
+  const a=calls();a.push({k,dir,at,mid:b.mid,spread:b.spread,from:b.from,bids:b.bids,asks:b.asks,flow:f,after:{}});keep(a);say("Saved "+(dir>0?"UP":"DOWN")+" at "+b.mid.toPrecision(7).replace(/\.?0+$/,"")+".")}catch(e){say(e.message||"Not saved.")}eyeBusy=false}
+async function grade(){const a=calls(),now=Date.now(),due=[];a.forEach((c,i)=>MARKS.forEach(m=>{if(!(m in c.after)&&now>=c.at+m*6e4)due.push([i,m])}));if(!due.length)return;const live={};
+ for(const[i,m]of due.slice(0,12)){const c=a[i],at=c.at+m*6e4;let p;try{if(now-at<2e4)p=(live[c.k]??=await book(c.k)).mid;else p=await late(c.k,at)}catch{if(Date.now()-at<36e5&&!c.k.startsWith("EQ:"))continue;p=null}c.after[m]=p}
+ const n=calls();a.forEach((c,i)=>{if(n[i])Object.assign(n[i].after,c.after)});keep(n);eyeShow()}
+function score(k,m=5){const s=k.startsWith("EQ:"),r=calls().filter(c=>c.k===k&&c.after[m]!=null).map(c=>{const g=c.dir*(c.after[m]-c.mid);return{g,net:(g-(s?c.spread:c.mid*.001))/c.mid*100}});return{n:r.length,right:r.filter(x=>x.g>0).length,net:r.length?sum(r.map(x=>x.net))/r.length:0}}
+function eyeShow(){const e=$("eyeText");if(!key)return;if(Date.now()<eyeTill){e.textContent=eyeMsg;return}const s=score(key),n=calls().filter(c=>c.k===key).length;
+ e.textContent=n?n+" of "+GOAL+" calls"+(s.n?" · after 5 min: "+s.right+" of "+s.n+" right · "+(s.net>=0?"+":"")+s.net.toFixed(3)+"% each after costs":" · first result in 5 min"):"Say it before it happens"}
+$("eyeUp").onclick=()=>call(1);$("eyeDown").onclick=()=>call(-1);
+setInterval(()=>{navigator.locks.request("eye",{ifAvailable:true},l=>l&&grade()).catch(()=>{});eyeShow()},5000);
 let first=true;
 setInterval(()=>{let p="";try{p=chart.contentWindow.location.pathname;document.title=chart.contentDocument.title||"Order flow"}catch{}
  if(p==="/tree/"){location.replace("/tree/?next="+(CRYPTO_ON?"crypto":"flow"));return}
