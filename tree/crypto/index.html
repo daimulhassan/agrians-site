@@ -117,13 +117,13 @@ function wRead(s,bids,asks,trades,now){const mid=(bids[0][0]+asks[0][0])/2,st=s.
  for(const t of trades)if(!s.ids.has(t.id)){s.ids.add(t.id);s.hits.push(t)}s.hits=s.hits.filter(t=>now-t.at<3e4);if(s.ids.size>6000)s.ids=new Set([...s.ids].slice(-3000));
  for(const[d,l]of[[1,bids],[-1,asks]]){const m=new Map;for(const[p,q]of l){const i=d>0?Math.floor(p/st+1e-6):Math.ceil(p/st-1e-6);m.set(i,(m.get(i)||0)+q)}
   const a=[...m],v=a.map(x=>x[1]).sort((x,y)=>x-y),med=v[v.length>>1]||0,far=d>0?Math.min(...m.keys()):Math.max(...m.keys());sides.push({d,a,med});
-  const top=a.filter(x=>x[1]>=med*3&&x[0]!==far).sort((x,y)=>y[1]-x[1]).slice(0,3).map(x=>x[0]);
+  const top=a.filter(x=>x[1]>=med*2&&x[0]!==far).sort((x,y)=>y[1]-x[1]).slice(0,3).map(x=>x[0]);
   for(const i of top){const k=d+":"+i;if(!s.walls.has(k))s.walls.set(k,{d,i,since:now,old:now===s.first,max:0})}
   for(const[k,w]of s.walls){if(w.d!==d)continue;const q=m.get(w.i)||0,was=w.q||0;w.max=Math.max(w.max,q);w.q=q;w.show=top.includes(w.i);
    const lo=(d>0?w.i:w.i-1)*st,hi=lo+st,hit=s.hits.filter(t=>t.at>=w.since&&t.dir===-d&&(d>0?t.p>=lo-st*1e-6&&t.p<hi:t.p>lo&&t.p<=hi+st*1e-6)).reduce((x,t)=>x+t.q,0),inView=d>0?w.i>far:w.i<far;w.hit=hit;
    const say=(type,size)=>s.msg={type,d,p:w.i*st,hit,size,at:now};
    if(!inView){s.walls.delete(k);continue}
-   if(hit>=w.max*.2&&q>=w.max*.6)say("held",q);else if(hit>=w.max*.2&&q<w.max*.4){say("broken",w.max);s.walls.delete(k)}else if(was&&q<w.max*.4){if(w.max>=med*4&&now-w.since>=6e3)say("pulled",w.max);s.walls.delete(k)}else if(q<med*2)s.walls.delete(k)}}
+   if(hit>=w.max*.2&&q>=w.max*.6)say("held",q);else if(hit>=w.max*.2&&q<w.max*.4){say("broken",w.max);s.walls.delete(k)}else if(was&&q<w.max*.4){if(w.max>=med*4&&now-w.since>=6e3)say("pulled",w.max);s.walls.delete(k)}else if(q<med*1.5)s.walls.delete(k)}}
  if(s.msg&&now-s.msg.at>15e3)s.msg=null;s.sides=sides;s.mid=mid;s.at=now;return s}
 const wText=(m,u,f)=>m.type==="held"?(m.d>0?"SELLS":"BUYS")+" ABSORBED "+f(m.hit)+u+" into "+f(m.size)+u+" wall at "+f(m.p,1)+", wall holding":m.type==="broken"?(m.d>0?"BUY":"SELL")+" WALL BEING EATEN at "+f(m.p,1)+", "+f(m.hit)+" of "+f(m.size)+u+" traded":(m.d>0?"BUY":"SELL")+" WALL PULLED at "+f(m.p,1)+", "+f(m.size)+u+" cancelled";
 async function wPoll(){if(wBusy||!cvGet()||!key||document.hidden)return;const k=key,stock=k.startsWith("EQ:");if(W?.k!==k)W=wNew(k,stock);if(stock&&!nyOpen())return;wBusy=true;
@@ -133,7 +133,11 @@ async function wPoll(){if(wBusy||!cvGet()||!key||document.hidden)return;const k=
 function wHook(){const d=key&&cvDoc(key),w=d?.defaultView;if(!w||w.__wallHook)return;w.__wallHook=1;const p=w.CanvasRenderingContext2D.prototype,o=p.fillText;let n=null;
  p.fillText=function(t,x,y){if(this.canvas.id==="c"&&/^\d+(\.\d+)?$/.test(t)){if(!n){n=[];w.queueMicrotask(()=>{const g=n;n=null;wFit(g,w)})}const m=this.getTransform();n.push([+t,m.a*x+m.e,m.d*y+m.f])}return o.apply(this,arguments)}}
 function wFit(l,w){const g={};for(const a of l)(g[Math.round(a[1])]??=[]).push(a);const c=w.document.getElementById("c"),r=c.getBoundingClientRect(),z=r.width/c.width;
- for(const x in g){const a=g[x].sort((p,q)=>p[2]-q[2]);if(a.length<6||a[0][0]<=a.at(-1)[0])continue;const mid=v=>v.sort((p,q)=>p-q)[v.length>>1],h=a.length>>1,k0=mid(a.slice(h).map((p,i)=>(p[2]-a[i][2])/(p[0]-a[i][0])).filter(Number.isFinite));if(!(k0<0))continue;const b0=mid(a.map(p=>p[2]-p[0]*k0)),n=a.filter(p=>Math.abs(b0+p[0]*k0-p[2])<5);if(n.length<6||n.length<a.length*.7)continue;const e=n.at(-1),k=(e[2]-n[0][2])/(e[0]-n[0][0]);wAxis={win:w,x:x*z+r.x,y:p=>(n[0][2]+(p-n[0][0])*k)*z+r.y,top:r.y+22,bot:a.at(-1)[2]*z+r.y+14,at:Date.now()};return}}
+ for(const x in g){const a=g[x].sort((p,q)=>p[2]-q[2]);if(a.length<6||a[0][0]<=a.at(-1)[0])continue;const mid=v=>v.sort((p,q)=>p-q)[v.length>>1],h=a.length>>1,k0=mid(a.slice(h).map((p,i)=>(p[2]-a[i][2])/(p[0]-a[i][0])).filter(Number.isFinite));if(!(k0<0))continue;const b0=mid(a.map(p=>p[2]-p[0]*k0)),n=a.filter(p=>Math.abs(b0+p[0]*k0-p[2])<5);if(n.length<6||n.length<a.length*.7)continue;const e=n.at(-1),k=(e[2]-n[0][2])/(e[0]-n[0][0]);wAxis={win:w,x:x*z+r.x,y:p=>(n[0][2]+(p-n[0][0])*k)*z+r.y,top:r.y+22,bot:a.at(-1)[2]*z+r.y+14,at:Date.now(),far:l.filter(p=>p[1]>+x+60).map(p=>[n.find(o=>Math.abs(o[2]-p[2])<5)?.[0],p[0]]).filter(p=>p[0])};return}}
+// Walls beyond the free 1000 levels: read from the sizes the chart's own order book shows.
+function wFar(s,far,now){const st=s.step,lo=Math.min(...s.sides[0].a.map(x=>x[0]))*st,hi=Math.max(...s.sides[1].a.map(x=>x[0]))*st,v=far.map(x=>x[1]).sort((x,y)=>x-y),med=v[v.length>>1]||0,F=s.far??=new Map,got=new Set;
+ for(const d of[1,-1])for(const[p,q]of far.filter(x=>(d>0?x[0]<lo:x[0]>hi)&&x[1]>=med*4).sort((x,y)=>y[1]-x[1]).slice(0,2)){got.add(p);const o=F.get(p);if(o){o.q=q;o.seen=now}else F.set(p,{d,i:p/st,q,since:now,seen:now,old:now-s.first<8000,show:true})}
+ for(const[p,o]of F)if(!got.has(p)&&now-o.seen>5000)F.delete(p);return[...F.values()].filter(o=>o.d>0?o.i*st<lo:o.i*st>hi)}
 function wDraw(){const c=$("walls"),on=cvGet()&&W?.sides&&W.k===key&&wAxis&&wAxis.win===cvDoc(key)?.defaultView&&Date.now()-wAxis.at<5000&&Date.now()-W.at<15e3;c.hidden=!on;if(!on)return;
  const w=chart.clientWidth,h=chart.clientHeight,q=devicePixelRatio||1;if(c.width!==w*q||c.height!==h*q){c.width=w*q;c.height=h*q;c.style.width=w+"px";c.style.height=h+"px"}
  const g=c.getContext("2d"),s=W,st=s.step,A=wAxis,R=A.x-AXIS,now=Date.now(),col=d=>d>0?"#2fc47c":"#ee5a66",dp=Math.max(0,-Math.floor(Math.log10(st)+1e-9)),u=s.stock?"":" "+tick(key).replace(/USDT$/,"");
@@ -142,7 +146,7 @@ function wDraw(){const c=$("walls"),on=cvGet()&&W?.sides&&W.k===key&&wAxis&&wAxi
  const big=Math.max(...s.sides.flatMap(x=>x.a.map(y=>y[1]))),bh=Math.max(2,Math.abs(A.y(st)-A.y(0))-1);
  g.fillStyle="#0f1417d9";g.fillRect(R-94,A.top,94,A.bot-A.top);
  for(const x of s.sides){g.fillStyle=col(x.d)+"b0";for(const[i,v]of x.a){const y=A.y((i+x.d/2)*st);g.fillRect(R-v/big*90,y-bh/2,v/big*90,bh)}}
- let used=[];for(const o of[...s.walls.values()].filter(o=>o.show).sort((x,y)=>y.q-x.q)){const p=o.i*st,y=A.y(p);if(y<A.top+10||y>A.bot-10||used.some(z=>Math.abs(z-y)<22))continue;used.push(y);
+ let used=[];for(const o of[...s.walls.values(),...wFar(s,A.far,now)].filter(o=>o.show).sort((x,y)=>y.q-x.q)){const p=o.i*st,y=A.y(p);if(y<A.top+10||y>A.bot-10||used.some(z=>Math.abs(z-y)<22))continue;used.push(y);
   const sec=Math.round((now-o.since)/1000),t=f(p,1)+"   "+f(o.q)+u+"   "+(sec<90?sec+"s":Math.round(sec/60)+" min")+(o.old?"+":""),tw=g.measureText(t).width+16,x=R-100-tw;
   g.strokeStyle=col(o.d);g.lineWidth=1;g.setLineDash([5,4]);g.beginPath();g.moveTo(R-100,y);g.lineTo(R,y);g.stroke();g.setLineDash([]);g.fillStyle="#0b1013f0";g.beginPath();g.roundRect(x,y-10,tw,20,5);g.fill();g.stroke();g.fillStyle=col(o.d);g.fillText(t,x+8,y+.5)}
  if(s.msg){const m=s.msg,t=wText(m,u,f),tw=g.measureText(t).width+20,x=Math.max(8,R-100-tw),y=Math.min(A.bot-14,Math.max(A.top+14,A.y(m.p)+(m.d>0?26:-26))),k=m.type==="held"?"#f0b429":m.type==="pulled"?"#9fb0b7":col(-m.d);g.fillStyle="#1b1606f5";g.strokeStyle=k;g.beginPath();g.roundRect(x,y-12,tw,24,4);g.fill();g.stroke();g.fillStyle=k;g.fillText(t,x+10,y+.5)}
