@@ -15,6 +15,7 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 #more{min-height:calc(100vh - 34px)}
 #warn{color:#f0b429;font-weight:600}
 #warn button{margin-left:8px;border-color:#f0b429}
+#walls{position:absolute;left:0;top:0;pointer-events:none;z-index:2}#walls[hidden]{display:none}
 #clear[aria-pressed=true]{background:#2f7df6;border-color:#2f7df6}
 #eyeUp{border-color:#2fa36b!important}#eyeDown{border-color:#d0505a!important}
 #eye{margin-left:auto;display:flex;gap:6px;align-items:center}
@@ -22,7 +23,7 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 #note{padding:14px 12px;color:#9fb0b7}
 </style></head><body>
 <!-- ONE TEMPLATE. The chart is the flow page itself, never a copy. Anything extra goes below it, in SETS. -->
-<iframe id="chart" src="/tree/flow/" title="Chart"></iframe>
+<iframe id="chart" src="/tree/flow/" title="Chart"></iframe><canvas id="walls" aria-hidden="true" hidden></canvas>
 <nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button><button id="clear" type="button" aria-pressed="false" title="One big chart with the big orders only. Press again to go back.">Clear view</button><span id="eye"><span id="eyeText" role="status"></span><button id="eyeUp" type="button">I see UP</button><button id="eyeDown" type="button">I see DOWN</button></span></nav>
 <div id="more"><p id="note">Scroll here to load.</p></div>
 <script>(()=>{"use strict";
@@ -103,11 +104,50 @@ function cvFocus(d,on){const b=cvBtn(d,on?"Focus mode":"Exit focus");if(b)b.clic
 function cvSync(){const on=cvGet(),d=key&&cvDoc(key),b=$("clear");b.setAttribute("aria-pressed",!!on);if(!d||!d.getElementById("heat")||!cvBtn(d,"Clean"))return;const f=d.documentElement.dataset;
  if(on&&f.clear!=="1"){if(!cvSw(d).length){const l=cvBtn(d,"Layers");l?.click();l?.click()}
   on.base??={mode:cvModes(d).find(x=>x.getAttribute("aria-pressed")==="true")?.textContent.trim()||"",sw:cvSw(d).map(cvOn),focus:!!cvBtn(d,"Exit focus"),heat:d.getElementById("heat").value};on.win[key]??=d.getElementById("win").value;cvSet(on);
-  cvBtn(d,"Clean").click();cvFocus(d,true);cvVal(d,"heat",.9);cvVal(d,"win",1800);f.clear="1"}
+  cvBtn(d,"Clean").click();const bo=cvSw(d).find(s=>s.closest("p")?.textContent.trim()==="Big orders");if(bo&&cvOn(bo))bo.click();cvFocus(d,true);cvVal(d,"heat",.9);cvVal(d,"win",1800);f.clear="1"}
  else if(!on&&f.clear==="1"){const p=cvOld;f.clear="";if(!p?.base)return;if(p.base.mode)cvBtn(d,p.base.mode==="Footprint"?"Clean":p.base.mode)?.click();if(p.base.mode==="Footprint")cvModes(d).find(x=>x.textContent.trim()==="Footprint")?.click();
   p.base.sw.forEach((w,i)=>{const s=cvSw(d)[i];if(s&&cvOn(s)!==w)s.click()});cvFocus(d,p.base.focus);cvVal(d,"heat",p.base.heat);cvVal(d,"win",p.win[key])}}
 let cvOld=null;$("clear").onclick=()=>{const v=cvGet();if(v){cvOld=v;cvSet(null)}else cvSet({win:{}});cvSync()};
 setInterval(cvSync,1000);
+// Walls: book bars, big waiting orders with size and age, and what happens when they are hit. Drawn over the chart in Clear view only. Prices are lined up with the numbers the chart itself draws.
+const WEVERY=3000;let W=null,wAxis=null,wBusy=false;
+const wStep=m=>{const r=m*1e-4,p=10**Math.floor(Math.log10(r));return Math.max((r/p<1.5?1:r/p<3.5?2:r/p<7.5?5:10)*p,0)};
+const wNew=(k,stock)=>({k,stock,walls:new Map,hits:[],ids:new Set,first:0,msg:null});
+function wRead(s,bids,asks,trades,now){const mid=(bids[0][0]+asks[0][0])/2,st=s.step??=s.stock?.01:wStep(mid),sides=[];if(!s.first)s.first=now;
+ for(const t of trades)if(!s.ids.has(t.id)){s.ids.add(t.id);s.hits.push(t)}s.hits=s.hits.filter(t=>now-t.at<3e4);if(s.ids.size>6000)s.ids=new Set([...s.ids].slice(-3000));
+ for(const[d,l]of[[1,bids],[-1,asks]]){const m=new Map;for(const[p,q]of l){const i=d>0?Math.floor(p/st+1e-6):Math.ceil(p/st-1e-6);m.set(i,(m.get(i)||0)+q)}
+  const a=[...m],v=a.map(x=>x[1]).sort((x,y)=>x-y),med=v[v.length>>1]||0,far=d>0?Math.min(...m.keys()):Math.max(...m.keys());sides.push({d,a,med});
+  const top=a.filter(x=>x[1]>=med*3&&x[0]!==far).sort((x,y)=>y[1]-x[1]).slice(0,3).map(x=>x[0]);
+  for(const i of top){const k=d+":"+i;if(!s.walls.has(k))s.walls.set(k,{d,i,since:now,old:now===s.first,max:0})}
+  for(const[k,w]of s.walls){if(w.d!==d)continue;const q=m.get(w.i)||0,was=w.q||0;w.max=Math.max(w.max,q);w.q=q;w.show=top.includes(w.i);
+   const lo=(d>0?w.i:w.i-1)*st,hi=lo+st,hit=s.hits.filter(t=>t.at>=w.since&&t.dir===-d&&(d>0?t.p>=lo-st*1e-6&&t.p<hi:t.p>lo&&t.p<=hi+st*1e-6)).reduce((x,t)=>x+t.q,0),inView=d>0?w.i>far:w.i<far;w.hit=hit;
+   const say=(type,size)=>s.msg={type,d,p:w.i*st,hit,size,at:now};
+   if(!inView){s.walls.delete(k);continue}
+   if(hit>=w.max*.2&&q>=w.max*.6)say("held",q);else if(hit>=w.max*.2&&q<w.max*.4){say("broken",w.max);s.walls.delete(k)}else if(was&&q<w.max*.4){if(w.max>=med*4&&now-w.since>=6e3)say("pulled",w.max);s.walls.delete(k)}else if(q<med*2)s.walls.delete(k)}}
+ if(s.msg&&now-s.msg.at>15e3)s.msg=null;s.sides=sides;s.mid=mid;s.at=now;return s}
+const wText=(m,u,f)=>m.type==="held"?(m.d>0?"SELLS":"BUYS")+" ABSORBED "+f(m.hit)+u+" into "+f(m.size)+u+" wall at "+f(m.p,1)+", wall holding":m.type==="broken"?(m.d>0?"BUY":"SELL")+" WALL BEING EATEN at "+f(m.p,1)+", "+f(m.hit)+" of "+f(m.size)+u+" traded":(m.d>0?"BUY":"SELL")+" WALL PULLED at "+f(m.p,1)+", "+f(m.size)+u+" cancelled";
+async function wPoll(){if(wBusy||!cvGet()||!key||document.hidden)return;const k=key,stock=k.startsWith("EQ:");if(W?.k!==k)W=wNew(k,stock);if(stock&&!nyOpen())return;wBusy=true;
+ try{const t=tick(k);let b,a,tr;if(stock){const[x,y]=await Promise.all([book(k),getJ(ask("/mm/trades?symbol="+encodeURIComponent(t)))]);b=x.bids;a=x.asks;tr=y.data.ticker_list.filter(z=>z.ticker_direction!=="NEUTRAL").map(z=>({id:z.sequence,at:z.time,p:+z.price,q:+z.volume,dir:z.ticker_direction==="BUY"?1:-1}))}
+  else{const u=coinApi(k);if(!u)return;const[x,y]=await Promise.all([getJ(fetch(u+"depth?symbol="+t+"&limit=1000")),getJ(fetch(u+"trades?symbol="+t+"&limit=1000"))]);b=x.bids.map(z=>z.map(Number));a=x.asks.map(z=>z.map(Number));tr=y.map(z=>({id:z.id,at:z.time,p:+z.price,q:+z.qty,dir:z.isBuyerMaker?-1:1}))}
+  if(W.k===k)wRead(W,b,a,tr,Date.now())}catch{}finally{wBusy=false}}
+function wHook(){const d=key&&cvDoc(key),w=d?.defaultView;if(!w||w.__wallHook)return;w.__wallHook=1;const p=w.CanvasRenderingContext2D.prototype,o=p.fillText;let n=null;
+ p.fillText=function(t,x,y){if(this.canvas.id==="c"&&/^\d+(\.\d+)?$/.test(t)){if(!n){n=[];w.queueMicrotask(()=>{const g=n;n=null;wFit(g,w)})}const m=this.getTransform();n.push([+t,m.a*x+m.e,m.d*y+m.f])}return o.apply(this,arguments)}}
+function wFit(l,w){const g={};for(const a of l)(g[Math.round(a[1])]??=[]).push(a);const c=w.document.getElementById("c"),r=c.getBoundingClientRect(),z=r.width/c.width;
+ for(const x in g){const a=g[x].sort((p,q)=>p[2]-q[2]);if(a.length<6||a[0][0]<=a.at(-1)[0])continue;const k=(a.at(-1)[2]-a[0][2])/(a.at(-1)[0]-a[0][0]);if(a.every(p=>Math.abs(a[0][2]+(p[0]-a[0][0])*k-p[2])<4)){wAxis={win:w,x:x*z+r.x,y:p=>(a[0][2]+(p-a[0][0])*k)*z+r.y,top:r.y+22,bot:a.at(-1)[2]*z+r.y+14,at:Date.now()};return}}}
+function wDraw(){const c=$("walls"),on=cvGet()&&W?.sides&&W.k===key&&wAxis&&wAxis.win===cvDoc(key)?.defaultView&&Date.now()-wAxis.at<5000&&Date.now()-W.at<15e3;c.hidden=!on;if(!on)return;
+ const w=chart.clientWidth,h=chart.clientHeight,q=devicePixelRatio||1;if(c.width!==w*q||c.height!==h*q){c.width=w*q;c.height=h*q;c.style.width=w+"px";c.style.height=h+"px"}
+ const g=c.getContext("2d"),s=W,st=s.step,A=wAxis,R=A.x-AXIS,now=Date.now(),col=d=>d>0?"#2fc47c":"#ee5a66",dp=Math.max(0,-Math.floor(Math.log10(st)+1e-9)),u=s.stock?"":" "+tick(key).replace(/USDT$/,"");
+ const f=(v,price)=>price?v.toLocaleString("en-US",{minimumFractionDigits:dp,maximumFractionDigits:dp}):v>=1000?Math.round(v).toLocaleString("en-US"):v.toPrecision(3).replace(/\.0+$/,"");
+ g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,w,h);g.save();g.beginPath();g.rect(0,A.top,w,A.bot-A.top);g.clip();g.font="600 12px Roboto,system-ui,sans-serif";g.textBaseline="middle";
+ const big=Math.max(...s.sides.flatMap(x=>x.a.map(y=>y[1]))),bh=Math.max(2,Math.abs(A.y(st)-A.y(0))-1);
+ g.fillStyle="#0f1417d9";g.fillRect(R-94,A.top,94,A.bot-A.top);
+ for(const x of s.sides){g.fillStyle=col(x.d)+"b0";for(const[i,v]of x.a){const y=A.y((i+x.d/2)*st);g.fillRect(R-v/big*90,y-bh/2,v/big*90,bh)}}
+ let used=[];for(const o of[...s.walls.values()].filter(o=>o.show).sort((x,y)=>y.q-x.q)){const p=o.i*st,y=A.y(p);if(y<A.top+10||y>A.bot-10||used.some(z=>Math.abs(z-y)<22))continue;used.push(y);
+  const sec=Math.round((now-o.since)/1000),t=f(p,1)+"   "+f(o.q)+u+"   "+(sec<90?sec+"s":Math.round(sec/60)+" min")+(o.old?"+":""),tw=g.measureText(t).width+16,x=R-100-tw;
+  g.strokeStyle=col(o.d);g.lineWidth=1;g.setLineDash([5,4]);g.beginPath();g.moveTo(R-100,y);g.lineTo(R,y);g.stroke();g.setLineDash([]);g.fillStyle="#0b1013f0";g.beginPath();g.roundRect(x,y-10,tw,20,5);g.fill();g.stroke();g.fillStyle=col(o.d);g.fillText(t,x+8,y+.5)}
+ if(s.msg){const m=s.msg,t=wText(m,u,f),tw=g.measureText(t).width+20,x=Math.max(8,R-100-tw),y=Math.min(A.bot-14,Math.max(A.top+14,A.y(m.p)+(m.d>0?26:-26))),k=m.type==="held"?"#f0b429":m.type==="pulled"?"#9fb0b7":col(-m.d);g.fillStyle="#1b1606f5";g.strokeStyle=k;g.beginPath();g.roundRect(x,y-12,tw,24,4);g.fill();g.stroke();g.fillStyle=k;g.fillText(t,x+10,y+.5)}
+ g.restore()}
+const AXIS=22;setInterval(()=>{if(cvGet())wHook();wDraw()},250);setInterval(wPoll,WEVERY);
 let first=true;
 setInterval(()=>{let p="";try{p=chart.contentWindow.location.pathname;document.title=chart.contentDocument.title||"Order flow"}catch{}
  if(p==="/tree/"){location.replace("/tree/?next="+(CRYPTO_ON?"crypto":"flow"));return}
