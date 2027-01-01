@@ -6,7 +6,35 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:#0f1417;color:#dfe6e8;font:13px/1.45 Roboto,system-ui,"Segoe UI",sans-serif}
 iframe{display:block;width:100%;border:0;background:#0f1417}
-#chart{height:calc(100vh - 34px)}
+#stage{display:flex;height:calc(100vh - 34px);background:#0b1013}
+#rail{flex:0 0 68px;display:flex;flex-direction:column;gap:2px;padding:6px 5px;background:#0b1013;border-right:1px solid #1f292e;overflow-y:auto;scrollbar-width:none}
+#rail button{font:500 11px/1.2 Roboto,system-ui,sans-serif;color:#8fa1a9;background:none;border:0;border-radius:7px;padding:7px 0 6px;cursor:pointer;display:grid;justify-items:center;gap:4px}
+#rail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#rail button:hover{color:#dfe6e8;background:#141c20}
+#rail button[aria-pressed=true]{color:#fff;background:#1b3454}
+#rail button[aria-pressed=true] svg{stroke:#7db3ff}
+#rail button[data-o][aria-pressed=true]{background:none}
+#rail button:focus-visible{outline:2px solid #2f7df6;outline-offset:-2px}
+#rail hr{width:36px;margin:5px auto;border:0;border-top:1px solid #1f292e;flex:none}
+#main{flex:1;min-width:0;display:flex;flex-direction:column}
+#view{position:relative;flex:1;min-height:0}
+#chart{height:100%}
+#strip{flex:0 0 54px;display:flex;border-top:1px solid #1f292e;overflow-x:auto;scrollbar-width:none;font-variant-numeric:tabular-nums}
+#strip>div{flex:1 0 auto;min-width:118px;padding:7px 14px 0;border-right:1px solid #1f292e;position:relative;white-space:nowrap}
+#strip small{display:block;font-size:11px;color:#8fa1a9}
+#strip b{font-size:16px;line-height:1.35;font-weight:600}
+#strip canvas{position:absolute;right:10px;bottom:9px;width:54px;height:20px}
+#strip .w{min-width:178px}
+#tape{flex:0 0 206px;background:#0b1013;border-left:1px solid #1f292e;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+#tape[hidden]{display:none}
+#tape h2{font-size:12px;font-weight:600;margin:0;padding:12px 12px 2px}
+#tape p{margin:0;padding:0 12px 8px;font-size:11px;color:#8fa1a9;border-bottom:1px solid #1f292e}
+#tape ol{list-style:none;margin:0;padding:4px 0;overflow:hidden;flex:1}
+#tape li{display:grid;grid-template-columns:56px 1fr auto;gap:6px;padding:2px 12px;font-size:12px;position:relative}
+#tape li span:first-child{color:#8fa1a9}
+#tape li.b{color:#2fc47c}#tape li.s{color:#ee5a66}
+#tape li.x{background:#ffffff0d;font-weight:700}
+@media(max-width:800px){#tape{display:none}#rail{flex-basis:52px}#rail button{font-size:10px}}
 #bar{position:sticky;top:0;z-index:9;height:34px;display:flex;gap:6px;align-items:center;padding:0 10px;background:#0f1417;border-top:1px solid #2b373d;border-bottom:1px solid #2b373d;overflow-x:auto;white-space:nowrap}
 #bar button{font:inherit;color:#dfe6e8;background:none;border:1px solid #2b373d;border-radius:4px;padding:3px 10px;cursor:pointer}
 #bar button:hover{background:#1b2429}
@@ -16,15 +44,14 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 #warn{color:#f0b429;font-weight:600}
 #warn button{margin-left:8px;border-color:#f0b429}
 #walls{position:absolute;left:0;top:0;pointer-events:none;z-index:2}#walls[hidden]{display:none}
-#clear[aria-pressed=true]{background:#2f7df6;border-color:#2f7df6}
 #eyeUp{border-color:#2fa36b!important}#eyeDown{border-color:#d0505a!important}
 #eye{margin-left:auto;display:flex;gap:6px;align-items:center}
 #eyeText{color:#9fb0b7}
 #note{padding:14px 12px;color:#9fb0b7}
 </style></head><body>
 <!-- ONE TEMPLATE. The chart is the flow page itself, never a copy. Anything extra goes below it, in SETS. -->
-<iframe id="chart" src="/tree/flow/" title="Chart"></iframe><canvas id="walls" aria-hidden="true" hidden></canvas>
-<nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button><button id="clear" type="button" aria-pressed="false" title="One big chart with the big orders only. Press again to go back.">Clear view</button><span id="eye"><span id="eyeText" role="status"></span><button id="eyeUp" type="button">I see UP</button><button id="eyeDown" type="button">I see DOWN</button></span></nav>
+<div id="stage"><nav id="rail" aria-label="Views"></nav><div id="main"><div id="view"><iframe id="chart" src="/tree/flow/" title="Chart"></iframe><canvas id="walls" aria-hidden="true" hidden></canvas></div><div id="strip" aria-label="Live numbers"></div></div><aside id="tape" aria-label="Big trades"><h2>Big trades</h2><p>The largest 5% right now</p><ol id="list"></ol></aside></div>
+<nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button><span id="eye"><span id="eyeText" role="status"></span><button id="eyeUp" type="button">I see UP</button><button id="eyeDown" type="button">I see DOWN</button></span></nav>
 <div id="more"><p id="note">Scroll here to load.</p></div>
 <script>(()=>{"use strict";
 const $=i=>document.getElementById(i),chart=$("chart"),more=$("more");
@@ -94,21 +121,78 @@ function eyeShow(){const e=$("eyeText");if(!key)return;if(Date.now()<eyeTill){e.
  e.textContent=n?n+" of "+GOAL+" calls"+(s.n?" · after 5 min: "+s.right+" of "+s.n+" right · "+(s.net>=0?"+":"")+s.net.toFixed(3)+"% each after costs":" · first result in 5 min"):"Say it before it happens"}
 $("eyeUp").onclick=()=>call(1);$("eyeDown").onclick=()=>call(-1);
 setInterval(()=>{navigator.locks.request("eye",{ifAvailable:true},l=>l&&grade()).catch(()=>{});eyeShow()},5000);
-// Clear view: presses the chart's own controls (Clean, Focus mode, softer heatmap, 30 min). Nothing is redrawn here. Off puts the owner's settings back.
+// Desk: a menu of views on the left, live numbers below, big trades on the right. Every view presses the chart's own switches (found by label); "My view" puts the owner's settings back.
 const CV="clear.view",cvGet=()=>{try{return JSON.parse(localStorage.getItem(CV))}catch{return null}},cvSet=v=>v?localStorage.setItem(CV,JSON.stringify(v)):localStorage.removeItem(CV);
+const ICON={flow:"M3 12h3l3-8 4 16 3-8h5",book:"M4 6h16M4 12h10M4 18h13",dots:"M8 15a4 4 0 1 0 0-.01M17 8a2.5 2.5 0 1 0 0-.01",candle:"M7 3v3M7 15v4M5 6h4v9H5zM17 5v4M17 17v4M15 9h4v8h-4z",foot:"M4 4h16v16H4zM12 4v16M4 9.3h16M4 14.6h16",prof:"M4 4v16M4 6h7M4 10h14M4 14h10M4 18h5",depth:"M12 4v16M12 7H6M12 11H3M12 13h8M12 17h5",cvd:"M3 17l5-5 4 3 8-10M15 5h5v5",guide:"M5 4h14v12H9l-4 4z",tape:"M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11",mine:"M12 12a4 4 0 1 0 0-.01M4 21c1-5 15-5 16 0"};
+const LAYERS=["VWAP","Value area","Price","Bid and ask","Fair value gap","My price lines","Heatmap","Footprint","Bubbles","Big orders","Absorption","Sweeps","Possible iceberg","Imbalance","Volume bars","CVD","Delta row","Order book sizes","Volume by price","Guide strip"];
+const VIEWS={flow:{n:"Flow",i:"flow",t:"Everything that matters: walls, big trades, sweeps, absorption",l:["Price","Heatmap","Bubbles","Absorption","Sweeps","Order book sizes"],walls:1,focus:1,heat:.9},
+ book:{n:"Liquidity",i:"book",t:"Waiting orders only",l:["Price","Heatmap","Order book sizes"],walls:1,focus:1,heat:1.3},
+ dots:{n:"Bubbles",i:"dots",t:"Trades only, no heatmap",l:["Price","Bubbles","Sweeps","Absorption","Order book sizes"],walls:1,focus:1},
+ candle:{n:"Candles",i:"candle",t:"Candles with the walls",l:["Value area","Order book sizes"],walls:1,candles:1,focus:1},
+ foot:{n:"Footprint",i:"foot",t:"Buying and selling inside each bar",mode:"Footprint"},
+ prof:{n:"Profile",i:"prof",t:"Where the volume traded",l:["Price","Value area","VWAP","Order book sizes","Volume by price"]},
+ depth:{n:"Depth",i:"depth",t:"Price and the live book, nothing else",l:["Price","Order book sizes"],walls:1,focus:1},
+ cvd:{n:"CVD",i:"cvd",t:"Buying minus selling, added up",l:["Price","Bubbles","CVD","Delta row","Order book sizes"]}};
 const cvDoc=k=>{try{return[...chart.contentDocument.querySelectorAll("iframe")].find(f=>f.name==="flowbg:"+k)?.contentDocument}catch{return null}};
 const cvBtn=(d,t)=>[...d.querySelectorAll("button")].find(b=>b.textContent.trim()===t),cvSw=d=>[...d.querySelectorAll("button[role=switch]")],cvOn=b=>b.getAttribute("aria-checked")==="true";
-const cvModes=d=>[...cvBtn(d,"Clean").parentElement.querySelectorAll("button")];
+const cvModes=d=>[...cvBtn(d,"Clean").parentElement.querySelectorAll("button")],cvMode=(d,n)=>cvModes(d).find(x=>x.textContent.trim()===n)?.click();
 function cvVal(d,id,v){const e=d.getElementById(id);if(!e||v==null)return;if(e.options&&![...e.options].some(o=>o.value===String(v)))v=[...e.options].map(o=>o.value).sort((a,b)=>Math.abs(a-v)-Math.abs(b-v))[0];e.value=v;for(const t of["input","change"])e.dispatchEvent(new Event(t,{bubbles:true}))}
 function cvFocus(d,on){const b=cvBtn(d,on?"Focus mode":"Exit focus");if(b)b.click()}
-function cvSync(){const on=cvGet(),d=key&&cvDoc(key),b=$("clear");b.setAttribute("aria-pressed",!!on);if(!d||!d.getElementById("heat")||!cvBtn(d,"Clean"))return;const f=d.documentElement.dataset;
- if(on&&f.clear!=="1"){if(!cvSw(d).length){const l=cvBtn(d,"Layers");l?.click();l?.click()}
-  on.base??={mode:cvModes(d).find(x=>x.getAttribute("aria-pressed")==="true")?.textContent.trim()||"",sw:cvSw(d).map(cvOn),focus:!!cvBtn(d,"Exit focus"),heat:d.getElementById("heat").value};on.win[key]??=d.getElementById("win").value;cvSet(on);
-  cvBtn(d,"Clean").click();const bo=cvSw(d).find(s=>s.closest("p")?.textContent.trim()==="Big orders");if(bo&&cvOn(bo))bo.click();cvFocus(d,true);cvVal(d,"heat",.9);cvVal(d,"win",1800);f.clear="1"}
- else if(!on&&f.clear==="1"){const p=cvOld;f.clear="";if(!p?.base)return;if(p.base.mode)cvBtn(d,p.base.mode==="Footprint"?"Clean":p.base.mode)?.click();if(p.base.mode==="Footprint")cvModes(d).find(x=>x.textContent.trim()==="Footprint")?.click();
+function cvLayers(d,l){for(const n of LAYERS){const s=cvSw(d).find(s=>s.closest("p")?.textContent.trim()===n);if(s&&cvOn(s)!==l.includes(n))s.click()}}
+const view=()=>VIEWS[cvGet()?.view];
+function cvSync(){const on=cvGet(),d=key&&cvDoc(key);if(!d||!d.getElementById("heat")||!cvBtn(d,"Clean"))return;const f=d.documentElement.dataset;guide(d);
+ if(on&&f.clear!==on.view){const v=VIEWS[on.view]||VIEWS.flow;if(!cvSw(d).length){const l=cvBtn(d,"Layers");l?.click();l?.click()}
+  on.base??={mode:cvModes(d).find(x=>x.getAttribute("aria-pressed")==="true")?.textContent.trim()||"",sw:cvSw(d).map(cvOn),focus:!!cvBtn(d,"Exit focus"),heat:d.getElementById("heat").value};
+  const fresh=on.win[key]==null;if(fresh)on.win[key]=d.getElementById("win").value;cvSet(on);
+  cvMode(d,v.mode||"Clean");if(v.l)cvLayers(d,v.candles&&kind==="stock"?[...v.l,"Price"]:v.l);cvFocus(d,!!v.focus);cvVal(d,"heat",v.heat??.9);if(fresh)cvVal(d,"win",1800);f.clear=on.view}
+ else if(!on&&f.clear){const p=cvOld;f.clear="";if(!p?.base)return;if(p.base.mode==="Footprint")cvMode(d,"Clean");if(p.base.mode)cvMode(d,p.base.mode);
   p.base.sw.forEach((w,i)=>{const s=cvSw(d)[i];if(s&&cvOn(s)!==w)s.click()});cvFocus(d,p.base.focus);cvVal(d,"heat",p.base.heat);cvVal(d,"win",p.win[key])}}
-let cvOld=null;$("clear").onclick=()=>{const v=cvGet();if(v){cvOld=v;cvSet(null)}else cvSet({win:{}});cvSync()};
+let cvOld=null;const opt=(k,v)=>v===undefined?localStorage.getItem("desk."+k):localStorage.setItem("desk."+k,v);
+if(opt("seen")!=="1"){opt("seen","1");const v=cvGet();cvSet({...(v||{win:{}}),view:"flow"})}else{const v=cvGet();if(v&&!VIEWS[v.view])cvSet({...v,view:"flow"})}
+function guide(d){let s=d.getElementById("deskGuide");if(!s){s=d.createElement("style");s.id="deskGuide";d.head.append(s)}const t=opt("guide")==="0"?"#rbH{display:none!important}":"";if(s.textContent!==t)s.textContent=t}
+function pick(v){const on=cvGet();if(!v){if(on){cvOld=on;cvSet(null)}}else cvSet({...(on||{win:{}}),view:v});cvSync();rail()}
+function rail(){const on=cvGet();for(const b of $("rail").querySelectorAll("button"))b.setAttribute("aria-pressed",b.dataset.v?on?.view===b.dataset.v:b.dataset.o?opt(b.dataset.o)!=="0":!on);$("tape").hidden=opt("tape")==="0"}
+{const mk=(n,i,t,data,fn)=>{const b=document.createElement("button");b.type="button";b.title=t;Object.assign(b.dataset,data);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICON[i]+'"/></svg>';b.append(n);b.onclick=fn;return b},flip=o=>()=>{opt(o,opt(o)==="0"?"1":"0");const d=cvDoc(key);if(d)guide(d);rail()};
+ $("rail").append(...Object.entries(VIEWS).map(([k,v])=>mk(v.n,v.i,v.t,{v:k},()=>pick(k))),document.createElement("hr"),mk("Guide","guide","Show or hide the guide box",{o:"guide"},flip("guide")),mk("Trades","tape","Show or hide the big trades list",{o:"tape"},flip("tape")),document.createElement("hr"),mk("My view","mine","Your own settings, as before",{},()=>pick("")));rail()}
 setInterval(cvSync,1000);
+// Live trades, liquidations, open interest and funding. Free Binance data; stocks use the trades the walls already read.
+let T=null;const usd=v=>{const a=Math.abs(v);return(v<0?"-":"")+"$"+(a>=1e9?(a/1e9).toFixed(2)+"B":a>=1e6?(a/1e6).toFixed(2)+"M":a>=1e3?(a/1e3).toFixed(a>=1e5?0:1)+"K":a.toFixed(0))};
+const tNew=k=>({k,last:0,sec:[],cvd:0,cvdLine:[],deltaLine:[],cur:null,sizes:[],cut:0,tape:[],liq:{long:0,short:0,list:[]},oi:null,oi0:null,fund:null,socks:[],n:0});
+function tradeIn(t,p,q,dir,at){const v=p*q,s=Math.floor(at/1000);t.last=p;t.cvd+=dir*v;t.n++;let b=t.sec.at(-1);if(!b||b.s<s){b={s,buy:0,sell:0};t.sec.push(b);if(t.sec.length>90)t.sec.shift()}b[dir>0?"buy":"sell"]+=v;
+ const c=t.cur;if(c&&c.dir===dir&&at-c.at<60){c.v+=v;c.p=p;return}if(c){t.sizes.push(c.v);if(t.sizes.length>600)t.sizes.shift();if(t.sizes.length%25===0||!t.cut)t.cut=[...t.sizes].sort((x,y)=>x-y)[Math.floor(t.sizes.length*.95)];if(t.sizes.length>=40&&c.v>=t.cut){t.tape.unshift(c);t.tape.length=Math.min(t.tape.length,60);t.dirty=1}}t.cur={p,v,dir,at}}
+const delta=(t,now)=>t.sec.filter(b=>b.s>now/1000-60).reduce((a,b)=>({buy:a.buy+b.buy,sell:a.sell+b.sell}),{buy:0,sell:0});
+function sock(t,url,fn){let w;const go=()=>{if(T!==t)return;w=new WebSocket(url);w.onmessage=e=>{try{fn(JSON.parse(e.data))}catch{}};w.onclose=()=>setTimeout(go,4000);t.socks.push(w)};go()}
+function tStart(k){if(T)for(const w of T.socks){w.onclose=null;w.close()}const t=T=tNew(k);$("list").replaceChildren();const s=tick(k).toLowerCase(),perp=/^[A-Z0-9]+USDT$/.test(k);if(!coinApi(k))return;
+ sock(t,perp?"wss://fstream.binance.com/market/ws/"+s+"@aggTrade":"wss://stream.binance.com:9443/ws/"+s+"@aggTrade",j=>j.p&&tradeIn(t,+j.p,+j.q,j.m?-1:1,j.T));
+ if(perp)sock(t,"wss://fstream.binance.com/market/ws/"+s+"@forceOrder",j=>{const o=j.o;if(!o)return;const v=o.q*o.ap,long=o.S==="SELL";t.liq[long?"long":"short"]+=v;t.liq.list.push({at:o.T,p:+o.ap,v,long});if(t.liq.list.length>300)t.liq.list.shift()})}
+async function slow(){const t=T;if(!t||document.hidden||!/^[A-Z0-9]+USDT$/.test(t.k))return;try{const u=coinApi(t.k),[o,f]=await Promise.all([getJ(fetch(u+"openInterest?symbol="+t.k)),getJ(fetch(u+"premiumIndex?symbol="+t.k))]);t.oi=o.openInterest*f.markPrice;t.oiQ=+o.openInterest;t.oi0??=t.oiQ;t.fund=+f.lastFundingRate}catch{}}
+setInterval(slow,15e3);
+const cells={};{const add=(id,name,title,line)=>{const d=document.createElement("div"),s=document.createElement("small"),b=document.createElement("b");s.textContent=name;d.title=title;d.append(s,b);if(line){d.className="w";d.c=document.createElement("canvas");d.c.width=108;d.c.height=40;d.append(d.c)}d.s=s;d.b=b;cells[id]=d;$("strip").append(d)};
+ add("last","Last price","Last trade");add("delta","Buying minus selling, 1 min","Dollars bought at market minus dollars sold at market in the last minute",1);add("cvd","Same, since you opened","Buying minus selling added up since this page opened",1);add("wait","Waiting orders","Waiting buyers against waiting sellers at the same distance from the price");add("spread","Spread","Gap between best buyer and best seller");add("oi","Open interest","Money in open futures contracts. The change is since you opened the page");add("fund","Funding","Paid every few hours. Plus: buyers pay sellers");add("liq","Liquidated since you opened","Traders forced out. Binance reports only the largest one each second, so the real total is higher")}
+function put(c,t,tone,sub){const e=cells[c];if(e.b.textContent!==t)e.b.textContent=t;e.b.style.color=tone>0?"#2fc47c":tone<0?"#ee5a66":"";if(sub&&e.s.textContent!==sub)e.s.textContent=sub}
+function line(c,a,tone){const g=cells[c].c.getContext("2d");g.clearRect(0,0,108,40);if(a.length<2)return;const lo=Math.min(...a),hi=Math.max(...a),r=hi-lo||1;g.strokeStyle=tone>0?"#2fc47c":"#ee5a66";g.lineWidth=2.5;g.lineJoin="round";g.beginPath();a.forEach((v,i)=>g.lineTo(3+i/(a.length-1)*102,36-(v-lo)/r*32));g.stroke()}
+let beat=0;function strip(){if(!key)return;if(T?.k!==key){tStart(key);slow()}const t=T,now=Date.now(),s=W?.k===key&&W.sides&&now-W.at<15e3?W:null,stock=kind==="stock",perp=/^[A-Z0-9]+USDT$/.test(key);
+ for(const c of["oi","fund","liq"])cells[c].hidden=!perp;const closed=stock&&!nyOpen(),none=closed?"Closed":"…",dp=v=>v>=1000?1:v>=10?2:v>=1?stock?2:4:6,px=v=>v.toLocaleString("en-US",{minimumFractionDigits:dp(v),maximumFractionDigits:dp(v)});
+ const p=t.last||s?.mid;put("last",p?px(p):none);const d=delta(t,now),v=d.buy-d.sell,all=d.buy+d.sell;
+ if(beat++%10===0&&t.n){t.deltaLine.push(v);t.cvdLine.push(t.cvd);if(t.deltaLine.length>60){t.deltaLine.shift();t.cvdLine.shift()}line("delta",t.deltaLine,v);line("cvd",t.cvdLine,t.cvd)}
+ put("delta",all?usd(v):none,v,"Buying minus selling, 1 min"+(all?" · "+Math.round(d.buy/all*100)+"% buy":""));put("cvd",t.n?usd(t.cvd):none,t.cvd);
+ if(s){const[b,a]=s.sides,n=Math.min(b.a.length,a.a.length),near=x=>sum([...x.a].sort((q,r)=>x.d*(r[0]-q[0])).slice(0,n).map(y=>y[1])),B=near(b),A=near(a),r=Math.round(B/(A+B)*100);put("wait",r>=50?r+"% buyers":100-r+"% sellers",r>=53?1:r<=47?-1:0)}else put("wait",none);
+ put("spread",s?.spread!=null?px(s.spread).replace(/(\.\d*?[1-9])0+$|\.0+$/,"$1"):none);
+ if(perp){put("oi",t.oi?usd(t.oi):"…",0,"Open interest"+(t.oi?" · "+((t.oiQ/t.oi0-1)*100).toFixed(2)+"%":""));put("fund",t.fund==null?"…":(t.fund*100).toFixed(4)+"%",t.fund);put("liq","buyers "+usd(t.liq.long)+" · sellers "+usd(t.liq.short))}
+ if(t.dirty&&!$("tape").hidden){t.dirty=0;const top=Math.max(...t.tape.slice(0,40).map(c=>c.v));$("list").replaceChildren(...t.tape.slice(0,40).map(c=>{const l=document.createElement("li");l.className=(c.dir>0?"b":"s")+(c.v>=top*.75?" x":"");for(const x of[new Date(c.at).toLocaleTimeString("en-GB"),px(c.p),usd(c.v)]){const e=document.createElement("span");e.textContent=x;l.append(e)}return l}))}}
+setInterval(strip,500);
+// Candles and liquidation marks, lined up with the clock the chart draws.
+let tAxis=null,K=null;
+function tFit(l,w){const g={};for(const a of l)(g[Math.round(a[2])]??=[]).push(a);const best=Object.values(g).filter(a=>a.length>3).sort((a,b)=>b[0][2]-a[0][2])[0];if(!best)return;best.sort((a,b)=>a[1]-b[1]);let add=0,was=-1;const m=best.map(a=>{if(a[0]+add<was)add+=1440;was=a[0]+add;return[was,a[1]]}),f=m[0],e=m.at(-1),k=(e[1]-f[1])/(e[0]-f[0]);if(!(k>0)||!m.every(a=>Math.abs(f[1]+(a[0]-f[0])*k-a[1])<4))return;
+ const c=w.document.getElementById("c"),r=c.getBoundingClientRect(),z=r.width/c.width,day=new Date;day.setHours(0,0,0,0);let t0=+day+f[0]*6e4;while(t0>Date.now()+6e4*5)t0-=864e5;tAxis={win:w,k:k*z,x:t=>(f[1]+(t-t0)/6e4*k)*z+r.x,at:Date.now()}}
+async function candles(){if(!view()?.candles||!key||document.hidden||!coinApi(key)||!tAxis)return;const k=key,m=tAxis.k>=5?1:tAxis.k>=1?5:15;try{const r=await getJ(fetch(coinApi(k)+"klines?symbol="+tick(k)+"&interval="+m+"m&limit=400"));if(k===key)K={k,m,a:r.map(c=>[c[0],+c[1],+c[2],+c[3],+c[4]])}}catch{}}
+setInterval(candles,3000);
+function extra(g,A,R){const X=tAxis;if(!X||X.win!==A.win||Date.now()-X.at>5000)return;const right=Math.min(R-94,X.x(Date.now())+X.k);g.save();g.beginPath();g.rect(0,A.top,right,A.bot-A.top);g.clip();
+ if(view()?.candles&&K?.k===key){const w=Math.max(2,K.m*X.k*.68);for(const[t,o,h,l,c0]of K.a){const c=t===K.a.at(-1)[0]&&T?.last?T.last:c0,x=X.x(t+K.m*3e4);if(x<-w||x>right+w)continue;const col=c>=o?"#2fc47c":"#ee5a66";g.strokeStyle=g.fillStyle=col;g.lineWidth=1.2;g.beginPath();g.moveTo(x,A.y(Math.max(h,c)));g.lineTo(x,A.y(Math.min(l,c)));g.stroke();const y=A.y(Math.max(o,c));g.fillRect(x-w/2,y,w,Math.max(1.5,A.y(Math.min(o,c))-y))}}
+ if(T?.k===key)for(const q of T.liq.list){const x=X.x(q.at),y=A.y(q.p),r=q.v>1e5?7:q.v>2e4?5:3.5;if(x<0||x>right)continue;g.strokeStyle=q.long?"#ff4fa3":"#35c8e8";g.lineWidth=1.8;g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r,y);g.lineTo(x,y+r);g.lineTo(x-r,y);g.closePath();g.stroke();if(q.v>1e5){g.fillStyle=g.strokeStyle;g.fillText(usd(q.v)+" liquidated",x+r+4,y)}}
+ g.restore();const b=A.win.document.getElementById("rbH")?.getBoundingClientRect();if(b?.width)g.clearRect(b.x,b.y,b.width,b.height)}
+// A menu of the chart is open over the walls: step aside.
+const covered=(A,R)=>{const d=A.win.document,c=d.getElementById("c");return[.15,.5,.85].some(f=>{const e=d.elementFromPoint(R-50,A.top+(A.bot-A.top)*f);return e&&e!==c&&!e.contains(c)})};
 // Walls: book bars, big waiting orders with size and age, and what happens when they are hit. Drawn over the chart in Clear view only. Prices are lined up with the numbers the chart itself draws.
 const WEVERY=3000;let W=null,wAxis=null,wBusy=false;
 const wStep=m=>{const r=m*1e-4,p=10**Math.floor(Math.log10(r));return Math.max((r/p<1.5?1:r/p<3.5?2:r/p<7.5?5:10)*p,0)};
@@ -126,23 +210,23 @@ function wRead(s,bids,asks,trades,now){const mid=(bids[0][0]+asks[0][0])/2,st=s.
    if(hit>=w.max*.2&&q>=w.max*.6)say("held",q);else if(hit>=w.max*.2&&q<w.max*.4){say("broken",w.max);s.walls.delete(k)}else if(was&&q<w.max*.4){if(w.max>=med*4&&now-w.since>=6e3)say("pulled",w.max);s.walls.delete(k)}else if(q<med*1.5)s.walls.delete(k)}}
  if(s.msg&&now-s.msg.at>15e3)s.msg=null;s.sides=sides;s.mid=mid;s.at=now;return s}
 const wText=(m,u,f)=>m.type==="held"?(m.d>0?"SELLS":"BUYS")+" ABSORBED "+f(m.hit)+u+" into "+f(m.size)+u+" wall at "+f(m.p,1)+", wall holding":m.type==="broken"?(m.d>0?"BUY":"SELL")+" WALL BEING EATEN at "+f(m.p,1)+", "+f(m.hit)+" of "+f(m.size)+u+" traded":(m.d>0?"BUY":"SELL")+" WALL PULLED at "+f(m.p,1)+", "+f(m.size)+u+" cancelled";
-async function wPoll(){if(wBusy||!cvGet()||!key||document.hidden)return;const k=key,stock=k.startsWith("EQ:");if(W?.k!==k)W=wNew(k,stock);if(stock&&!nyOpen())return;wBusy=true;
+async function wPoll(){if(wBusy||!key||document.hidden)return;const k=key,stock=k.startsWith("EQ:");if(W?.k!==k)W=wNew(k,stock);if(stock&&!nyOpen())return;wBusy=true;
  try{const t=tick(k);let b,a,tr;if(stock){const[x,y]=await Promise.all([book(k),getJ(ask("/mm/trades?symbol="+encodeURIComponent(t)))]);b=x.bids;a=x.asks;tr=y.data.ticker_list.filter(z=>z.ticker_direction!=="NEUTRAL").map(z=>({id:z.sequence,at:z.time,p:+z.price,q:+z.volume,dir:z.ticker_direction==="BUY"?1:-1}))}
   else{const u=coinApi(k);if(!u)return;const[x,y]=await Promise.all([getJ(fetch(u+"depth?symbol="+t+"&limit=1000")),getJ(fetch(u+"trades?symbol="+t+"&limit=1000"))]);b=x.bids.map(z=>z.map(Number));a=x.asks.map(z=>z.map(Number));tr=y.map(z=>({id:z.id,at:z.time,p:+z.price,q:+z.qty,dir:z.isBuyerMaker?-1:1}))}
-  if(W.k===k)wRead(W,b,a,tr,Date.now())}catch{}finally{wBusy=false}}
+  if(W.k===k&&stock&&T?.k===k)for(const z of tr.filter(z=>!W.ids.has(z.id)&&Date.now()-z.at<6e4).sort((x,y)=>x.at-y.at))tradeIn(T,z.p,z.q,z.dir,z.at);if(W.k===k)W.spread=a[0][0]-b[0][0],wRead(W,b,a,tr,Date.now())}catch{}finally{wBusy=false}}
 function wHook(){const d=key&&cvDoc(key),w=d?.defaultView;if(!w||w.__wallHook)return;w.__wallHook=1;const p=w.CanvasRenderingContext2D.prototype,o=p.fillText;let n=null;
- p.fillText=function(t,x,y){if(this.canvas.id==="c"&&/^\d+(\.\d+)?$/.test(t)){if(!n){n=[];w.queueMicrotask(()=>{const g=n;n=null;wFit(g,w)})}const m=this.getTransform();n.push([+t,m.a*x+m.e,m.d*y+m.f])}return o.apply(this,arguments)}}
+ p.fillText=function(t,x,y){if(this.canvas.id==="c"&&/^\d+([.:]\d+)?$/.test(t)){if(!n){n=[];w.queueMicrotask(()=>{const g=n;n=null;wFit(g.filter(a=>!a[3]),w);tFit(g.filter(a=>a[3]),w)})}const m=this.getTransform(),h=/^(\d\d):(\d\d)$/.exec(t),wd=h?this.measureText(t).width*(this.textAlign==="center"?0:this.textAlign==="right"||this.textAlign==="end"?-.5:.5):0;if(h||!/:/.test(t))n.push([h?h[1]*60+ +h[2]:+t,m.a*(x+wd)+m.e,m.d*y+m.f,!!h])}return o.apply(this,arguments)}}
 function wFit(l,w){const g={};for(const a of l)(g[Math.round(a[1])]??=[]).push(a);const c=w.document.getElementById("c"),r=c.getBoundingClientRect(),z=r.width/c.width;
- for(const x in g){const a=g[x].sort((p,q)=>p[2]-q[2]);if(a.length<6||a[0][0]<=a.at(-1)[0])continue;const mid=v=>v.sort((p,q)=>p-q)[v.length>>1],h=a.length>>1,k0=mid(a.slice(h).map((p,i)=>(p[2]-a[i][2])/(p[0]-a[i][0])).filter(Number.isFinite));if(!(k0<0))continue;const b0=mid(a.map(p=>p[2]-p[0]*k0)),n=a.filter(p=>Math.abs(b0+p[0]*k0-p[2])<5);if(n.length<6||n.length<a.length*.7)continue;const e=n.at(-1),k=(e[2]-n[0][2])/(e[0]-n[0][0]);wAxis={win:w,x:x*z+r.x,y:p=>(n[0][2]+(p-n[0][0])*k)*z+r.y,top:r.y+22,bot:a.at(-1)[2]*z+r.y+14,at:Date.now(),far:l.filter(p=>p[1]>+x+60).map(p=>[n.find(o=>Math.abs(o[2]-p[2])<5)?.[0],p[0]]).filter(p=>p[0])};return}}
+ for(const x in g){const a=g[x].sort((p,q)=>p[2]-q[2]);if(a.length<6||a[0][0]<=a.at(-1)[0])continue;const mid=v=>v.sort((p,q)=>p-q)[v.length>>1],h=a.length>>1,k0=mid(a.slice(h).map((p,i)=>(p[2]-a[i][2])/(p[0]-a[i][0])).filter(Number.isFinite));if(!(k0<0))continue;const b0=mid(a.map(p=>p[2]-p[0]*k0)),n=a.filter(p=>Math.abs(b0+p[0]*k0-p[2])<5);if(n.length<6||n.length<a.length*.7)continue;const e=n.at(-1),k=(e[2]-n[0][2])/(e[0]-n[0][0]);wAxis={win:w,x:x*z+r.x,y:p=>(n[0][2]+(p-n[0][0])*k)*z+r.y,top:r.y+22,bot:a.at(-1)[2]*z+r.y+14,at:Date.now(),far:l.filter(p=>p[1]>+x+60&&p[1]<+x+190).map(p=>[n.find(o=>Math.abs(o[2]-p[2])<5)?.[0],p[0]]).filter(p=>p[0])};return}}
 // Walls beyond the free 1000 levels: read from the sizes the chart's own order book shows.
 function wFar(s,far,now){const st=s.step,lo=Math.min(...s.sides[0].a.map(x=>x[0]))*st,hi=Math.max(...s.sides[1].a.map(x=>x[0]))*st,v=far.map(x=>x[1]).sort((x,y)=>x-y),med=v[v.length>>1]||0,F=s.far??=new Map,got=new Set;
  for(const d of[1,-1])for(const[p,q]of far.filter(x=>(d>0?x[0]<lo:x[0]>hi)&&x[1]>=med*4).sort((x,y)=>y[1]-x[1]).slice(0,2)){got.add(p);const o=F.get(p);if(o){o.q=q;o.seen=now}else F.set(p,{d,i:p/st,q,since:now,seen:now,old:now-s.first<8000,show:true})}
  for(const[p,o]of F)if(!got.has(p)&&now-o.seen>5000)F.delete(p);return[...F.values()].filter(o=>o.d>0?o.i*st<lo:o.i*st>hi)}
-function wDraw(){const c=$("walls"),on=cvGet()&&W?.sides&&W.k===key&&wAxis&&wAxis.win===cvDoc(key)?.defaultView&&Date.now()-wAxis.at<5000&&Date.now()-W.at<15e3;c.hidden=!on;if(!on)return;
+function wDraw(){const c=$("walls"),on=view()?.walls&&W?.sides&&W.k===key&&wAxis&&wAxis.win===cvDoc(key)?.defaultView&&Date.now()-wAxis.at<5000&&Date.now()-W.at<15e3&&!covered(wAxis,wAxis.x-AXIS);c.hidden=!on;if(!on)return;
  const w=chart.clientWidth,h=chart.clientHeight,q=devicePixelRatio||1;if(c.width!==w*q||c.height!==h*q){c.width=w*q;c.height=h*q;c.style.width=w+"px";c.style.height=h+"px"}
  const g=c.getContext("2d"),s=W,st=s.step,A=wAxis,R=A.x-AXIS,now=Date.now(),col=d=>d>0?"#2fc47c":"#ee5a66",dp=Math.max(0,-Math.floor(Math.log10(st)+1e-9)),u=s.stock?"":" "+tick(key).replace(/USDT$/,"");
  const f=(v,price)=>price?v.toLocaleString("en-US",{minimumFractionDigits:dp,maximumFractionDigits:dp}):v>=1000?Math.round(v).toLocaleString("en-US"):v.toPrecision(3).replace(/\.0+$/,"");
- g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,w,h);g.save();g.beginPath();g.rect(0,A.top,w,A.bot-A.top);g.clip();g.font="600 12px Roboto,system-ui,sans-serif";g.textBaseline="middle";
+ g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,w,h);g.save();g.beginPath();g.rect(0,A.top,w,A.bot-A.top);g.clip();g.font="600 12px Roboto,system-ui,sans-serif";g.textBaseline="middle";extra(g,A,R);
  const big=Math.max(...s.sides.flatMap(x=>x.a.map(y=>y[1]))),bh=Math.max(2,Math.abs(A.y(st)-A.y(0))-1);
  g.fillStyle="#0f1417d9";g.fillRect(R-94,A.top,94,A.bot-A.top);
  for(const x of s.sides){g.fillStyle=col(x.d)+"b0";for(const[i,v]of x.a){const y=A.y((i+x.d/2)*st);g.fillRect(R-v/big*90,y-bh/2,v/big*90,bh)}}
