@@ -13,11 +13,13 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 #bar button:focus-visible{outline:2px solid #2f7df6;outline-offset:1px}
 #sym{font-weight:600;margin-right:4px}
 #more{min-height:calc(100vh - 34px)}
+#warn{color:#f0b429;font-weight:600}
+#warn button{margin-left:8px;border-color:#f0b429}
 #note{padding:14px 12px;color:#9fb0b7}
 </style></head><body>
 <!-- ONE TEMPLATE. The chart is the flow page itself, never a copy. Anything extra goes below it, in SETS. -->
 <iframe id="chart" src="/tree/flow/" title="Chart"></iframe>
-<nav id="bar" aria-label="Below the chart"><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button></nav>
+<nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button></nav>
 <div id="more"><p id="note">Scroll here to load.</p></div>
 <script>(()=>{"use strict";
 const $=i=>document.getElementById(i),chart=$("chart"),more=$("more");
@@ -51,6 +53,14 @@ function drop(){if(ro)ro.disconnect();ro=null;ex=null;const p=document.createEle
 function tabs(){$("tabs").replaceChildren(...Object.entries(SETS[kind].tabs).map(([n,h])=>{const b=document.createElement("button");b.type="button";b.textContent=n;b.style.marginRight="6px";b.onclick=()=>{pend=h;till=Date.now()+10000;load();jump()};return b}))}
 $("up").onclick=()=>{pend="";scrollTo({top:0,behavior:"smooth"})};
 let vis=false;new IntersectionObserver(a=>{vis=a[a.length-1].isIntersecting;$("up").hidden=!vis;if(vis){off=0;load()}else off=Date.now()},{rootMargin:"0px 0px -40px 0px"}).observe(more);
+// Watch: warns here when moomoo is disconnected or its 14-day permission is about to end. Renew opens moomoo's own approval page.
+const RELAY="https://agrians-news.agrians-enterprises.workers.dev",LASTS=14,EARLY=3;
+const ask=(p,o)=>fetch(RELAY+p,{...o,headers:{"x-site-key":localStorage.getItem("mmKey")||""}});
+async function renew(){const w=window.open("about:blank");try{const u=new URL((await(await ask("/mm/connect",{method:"POST"})).json()).url);if(u.protocol!=="https:"||!u.hostname.endsWith(".moomoo.com"))throw 0;w.location=u.href}catch{if(w)w.close();alertBar("Could not start the renewal. Try again in a minute.",true)}}
+function alertBar(t,b){const e=$("warn");e.textContent=t;if(t&&b){const x=document.createElement("button");x.type="button";x.textContent="Renew moomoo";x.onclick=renew;e.append(x)}}
+async function watch(){try{const r=await ask("/mm/status");if(!r.ok)return;const s=await r.json();if(!s.moomoo){alertBar("Stock data is off: moomoo is not connected.",true);return}
+ const d=LASTS-(Date.now()-s.connectedAt)/864e5;alertBar(d<=0?"Stock data has probably stopped: moomoo permission ended.":d<=EARLY?"moomoo permission ends in "+(d<1?"less than a day.":Math.ceil(d)+" days."):"",true)}catch{}}
+watch();setInterval(watch,6e5);addEventListener("focus",watch);
 let first=true;
 setInterval(()=>{let p="";try{p=chart.contentWindow.location.pathname;document.title=chart.contentDocument.title||"Order flow"}catch{}
  if(p==="/tree/"){location.replace("/tree/?next="+(CRYPTO_ON?"crypto":"flow"));return}
