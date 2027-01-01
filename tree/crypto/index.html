@@ -15,6 +15,7 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 #more{min-height:calc(100vh - 34px)}
 #warn{color:#f0b429;font-weight:600}
 #warn button{margin-left:8px;border-color:#f0b429}
+#clear[aria-pressed=true]{background:#2f7df6;border-color:#2f7df6}
 #eyeUp{border-color:#2fa36b!important}#eyeDown{border-color:#d0505a!important}
 #eye{margin-left:auto;display:flex;gap:6px;align-items:center}
 #eyeText{color:#9fb0b7}
@@ -22,7 +23,7 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 </style></head><body>
 <!-- ONE TEMPLATE. The chart is the flow page itself, never a copy. Anything extra goes below it, in SETS. -->
 <iframe id="chart" src="/tree/flow/" title="Chart"></iframe>
-<nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button><span id="eye"><span id="eyeText" role="status"></span><button id="eyeUp" type="button">I see UP</button><button id="eyeDown" type="button">I see DOWN</button></span></nav>
+<nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button><button id="clear" type="button" aria-pressed="false" title="One big chart with the big orders only. Press again to go back.">Clear view</button><span id="eye"><span id="eyeText" role="status"></span><button id="eyeUp" type="button">I see UP</button><button id="eyeDown" type="button">I see DOWN</button></span></nav>
 <div id="more"><p id="note">Scroll here to load.</p></div>
 <script>(()=>{"use strict";
 const $=i=>document.getElementById(i),chart=$("chart"),more=$("more");
@@ -92,6 +93,21 @@ function eyeShow(){const e=$("eyeText");if(!key)return;if(Date.now()<eyeTill){e.
  e.textContent=n?n+" of "+GOAL+" calls"+(s.n?" · after 5 min: "+s.right+" of "+s.n+" right · "+(s.net>=0?"+":"")+s.net.toFixed(3)+"% each after costs":" · first result in 5 min"):"Say it before it happens"}
 $("eyeUp").onclick=()=>call(1);$("eyeDown").onclick=()=>call(-1);
 setInterval(()=>{navigator.locks.request("eye",{ifAvailable:true},l=>l&&grade()).catch(()=>{});eyeShow()},5000);
+// Clear view: presses the chart's own controls (Clean, Focus mode, softer heatmap, 30 min). Nothing is redrawn here. Off puts the owner's settings back.
+const CV="clear.view",cvGet=()=>{try{return JSON.parse(localStorage.getItem(CV))}catch{return null}},cvSet=v=>v?localStorage.setItem(CV,JSON.stringify(v)):localStorage.removeItem(CV);
+const cvDoc=k=>{try{return[...chart.contentDocument.querySelectorAll("iframe")].find(f=>f.name==="flowbg:"+k)?.contentDocument}catch{return null}};
+const cvBtn=(d,t)=>[...d.querySelectorAll("button")].find(b=>b.textContent.trim()===t),cvSw=d=>[...d.querySelectorAll("button[role=switch]")],cvOn=b=>b.getAttribute("aria-checked")==="true";
+const cvModes=d=>[...cvBtn(d,"Clean").parentElement.querySelectorAll("button")];
+function cvVal(d,id,v){const e=d.getElementById(id);if(!e||v==null)return;if(e.options&&![...e.options].some(o=>o.value===String(v)))v=[...e.options].map(o=>o.value).sort((a,b)=>Math.abs(a-v)-Math.abs(b-v))[0];e.value=v;for(const t of["input","change"])e.dispatchEvent(new Event(t,{bubbles:true}))}
+function cvFocus(d,on){const b=cvBtn(d,on?"Focus mode":"Exit focus");if(b)b.click()}
+function cvSync(){const on=cvGet(),d=key&&cvDoc(key),b=$("clear");b.setAttribute("aria-pressed",!!on);if(!d||!d.getElementById("heat")||!cvBtn(d,"Clean"))return;const f=d.documentElement.dataset;
+ if(on&&f.clear!=="1"){if(!cvSw(d).length){const l=cvBtn(d,"Layers");l?.click();l?.click()}
+  on.base??={mode:cvModes(d).find(x=>x.getAttribute("aria-pressed")==="true")?.textContent.trim()||"",sw:cvSw(d).map(cvOn),focus:!!cvBtn(d,"Exit focus"),heat:d.getElementById("heat").value};on.win[key]??=d.getElementById("win").value;cvSet(on);
+  cvBtn(d,"Clean").click();cvFocus(d,true);cvVal(d,"heat",.9);cvVal(d,"win",1800);f.clear="1"}
+ else if(!on&&f.clear==="1"){const p=cvOld;f.clear="";if(!p?.base)return;if(p.base.mode)cvBtn(d,p.base.mode==="Footprint"?"Clean":p.base.mode)?.click();if(p.base.mode==="Footprint")cvModes(d).find(x=>x.textContent.trim()==="Footprint")?.click();
+  p.base.sw.forEach((w,i)=>{const s=cvSw(d)[i];if(s&&cvOn(s)!==w)s.click()});cvFocus(d,p.base.focus);cvVal(d,"heat",p.base.heat);cvVal(d,"win",p.win[key])}}
+let cvOld=null;$("clear").onclick=()=>{const v=cvGet();if(v){cvOld=v;cvSet(null)}else cvSet({win:{}});cvSync()};
+setInterval(cvSync,1000);
 let first=true;
 setInterval(()=>{let p="";try{p=chart.contentWindow.location.pathname;document.title=chart.contentDocument.title||"Order flow"}catch{}
  if(p==="/tree/"){location.replace("/tree/?next="+(CRYPTO_ON?"crypto":"flow"));return}
