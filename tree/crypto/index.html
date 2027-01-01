@@ -34,6 +34,18 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 #tape li span:first-child{color:#8fa1a9}
 #tape li.b{color:#2fc47c}#tape li.s{color:#ee5a66}
 #tape li.x{background:#ffffff0d;font-weight:700}
+#prof{position:absolute;inset:46px 0 0;width:100%;height:calc(100% - 46px);background:#0f1417;z-index:3;cursor:crosshair;touch-action:none}
+#profbar{position:absolute;top:0;right:0;height:46px;z-index:4;display:flex;gap:14px;align-items:center;padding:0 14px;background:#0f1417}
+#proflines{position:absolute;top:56px;right:92px;z-index:4;display:flex;gap:6px}
+#prof[hidden],#profbar[hidden],#proflines[hidden]{display:none}
+.seg{display:flex;border:1px solid #2b373d;border-radius:6px;overflow:hidden}
+.seg button,#proflines button{font:500 12px Roboto,system-ui,sans-serif;color:#9fb0b7;background:#12191d;border:0;padding:6px 11px;cursor:pointer}
+.seg button+button{border-left:1px solid #2b373d}
+.seg button:hover,#proflines button:hover{color:#dfe6e8}
+.seg button[aria-pressed=true]{background:#2f6fd0;color:#fff}
+#proflines button{border:1px solid #2b373d;border-radius:12px;padding:3px 10px;font-size:11px}
+#proflines button[aria-pressed=true]{color:#fff;border-color:#4b7cc0;background:#1b3454}
+.seg button:focus-visible,#proflines button:focus-visible{outline:2px solid #7db3ff;outline-offset:-2px}
 @media(max-width:800px){#tape{display:none}#rail{flex-basis:52px}#rail button{font-size:10px}}
 #bar{position:sticky;top:0;z-index:9;height:34px;display:flex;gap:6px;align-items:center;padding:0 10px;background:#0f1417;border-top:1px solid #2b373d;border-bottom:1px solid #2b373d;overflow-x:auto;white-space:nowrap}
 #bar button{font:inherit;color:#dfe6e8;background:none;border:1px solid #2b373d;border-radius:4px;padding:3px 10px;cursor:pointer}
@@ -50,7 +62,7 @@ iframe{display:block;width:100%;border:0;background:#0f1417}
 #note{padding:14px 12px;color:#9fb0b7}
 </style></head><body>
 <!-- ONE TEMPLATE. The chart is the flow page itself, never a copy. Anything extra goes below it, in SETS. -->
-<div id="stage"><nav id="rail" aria-label="Views"></nav><div id="main"><div id="view"><iframe id="chart" src="/tree/flow/" title="Chart"></iframe><canvas id="walls" aria-hidden="true" hidden></canvas></div><div id="strip" aria-label="Live numbers"></div></div><aside id="tape" aria-label="Big trades"><h2>Big trades</h2><p>The largest 5% right now</p><ol id="list"></ol></aside></div>
+<div id="stage"><nav id="rail" aria-label="Views"></nav><div id="main"><div id="view"><iframe id="chart" src="/tree/flow/" title="Chart"></iframe><canvas id="walls" aria-hidden="true" hidden></canvas><canvas id="prof" hidden aria-label="Volume profile chart"></canvas><div id="profbar" hidden></div><div id="proflines" hidden></div></div><div id="strip" aria-label="Live numbers"></div></div><aside id="tape" aria-label="Big trades"><h2>Big trades</h2><p>The largest 5% right now</p><ol id="list"></ol></aside></div>
 <nav id="bar" aria-label="Below the chart"><span id="warn" role="status"></span><span id="sym"></span><span id="tabs"></span><button id="up" type="button" hidden>Back to chart</button><span id="eye"><span id="eyeText" role="status"></span><button id="eyeUp" type="button">I see UP</button><button id="eyeDown" type="button">I see DOWN</button></span></nav>
 <div id="more"><p id="note">Scroll here to load.</p></div>
 <script>(()=>{"use strict";
@@ -130,7 +142,7 @@ const VIEWS={flow:{n:"Flow",i:"flow",t:"Everything that matters: walls, big trad
  dots:{n:"Bubbles",i:"dots",t:"Trades only, no heatmap",l:["Price","Bubbles","Sweeps","Absorption","Order book sizes"],walls:1,focus:1},
  candle:{n:"Candles",i:"candle",t:"Candles with the walls",l:["Value area","Order book sizes"],walls:1,candles:1,focus:1},
  foot:{n:"Footprint",i:"foot",t:"Buying and selling inside each bar",mode:"Footprint"},
- prof:{n:"Profile",i:"prof",t:"Where the volume traded",l:["Price","Value area","VWAP","Order book sizes","Volume by price"]},
+ prof:{n:"Profile",i:"prof",t:"Where the volume traded",l:["Price","Value area","VWAP","Order book sizes","Volume by price"],own:1},
  depth:{n:"Depth",i:"depth",t:"Price and the live book, nothing else",l:["Price","Order book sizes"],walls:1,focus:1},
  cvd:{n:"CVD",i:"cvd",t:"Buying minus selling, added up",l:["Price","Bubbles","CVD","Delta row","Order book sizes"]}};
 const cvDoc=k=>{try{return[...chart.contentDocument.querySelectorAll("iframe")].find(f=>f.name==="flowbg:"+k)?.contentDocument}catch{return null}};
@@ -150,7 +162,7 @@ function cvSync(){const on=cvGet(),d=key&&cvDoc(key);if(!d||!d.getElementById("h
 let cvOld=null;const opt=(k,v)=>v===undefined?localStorage.getItem("desk."+k):localStorage.setItem("desk."+k,v);
 if(opt("seen")!=="1"){opt("seen","1");const v=cvGet();cvSet({...(v||{win:{}}),view:"flow"})}else{const v=cvGet();if(v&&!VIEWS[v.view])cvSet({...v,view:"flow"})}
 function guide(d){let s=d.getElementById("deskGuide");if(!s){s=d.createElement("style");s.id="deskGuide";d.head.append(s)}const t=opt("guide")==="0"?"#rbH{display:none!important}":"";if(s.textContent!==t)s.textContent=t}
-function pick(v){const on=cvGet();if(!v){if(on){cvOld=on;cvSet(null)}}else cvSet({...(on||{win:{}}),view:v});cvSync();rail()}
+function pick(v){const on=cvGet();if(!v){if(on){cvOld=on;cvSet(null)}}else cvSet({...(on||{win:{}}),view:v});cvSync();rail();if(view()?.own)pLoad();pDraw()}
 function rail(){const on=cvGet();for(const b of $("rail").querySelectorAll("button"))b.setAttribute("aria-pressed",b.dataset.v?on?.view===b.dataset.v:b.dataset.o?opt(b.dataset.o)!=="0":!on);$("tape").hidden=opt("tape")==="0"}
 {const mk=(n,i,t,data,fn)=>{const b=document.createElement("button");b.type="button";b.title=t;Object.assign(b.dataset,data);b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICON[i]+'"/></svg>';b.append(n);b.onclick=fn;return b},flip=o=>()=>{opt(o,opt(o)==="0"?"1":"0");const d=cvDoc(key);if(d)guide(d);rail()};
  $("rail").append(...Object.entries(VIEWS).map(([k,v])=>mk(v.n,v.i,v.t,{v:k},()=>pick(k))),document.createElement("hr"),mk("Guide","guide","Show or hide the guide box",{o:"guide"},flip("guide")),mk("Trades","tape","Show or hide the big trades list",{o:"tape"},flip("tape")),document.createElement("hr"),mk("My view","mine","Your own settings, as before",{},()=>pick("")));rail()}
@@ -193,6 +205,65 @@ function extra(g,A,R){const X=tAxis;if(!X||X.win!==A.win||Date.now()-X.at>5000)r
  g.restore();const b=A.win.document.getElementById("rbH")?.getBoundingClientRect();if(b?.width)g.clearRect(b.x,b.y,b.width,b.height)}
 // A menu of the chart is open over the walls: step aside.
 const covered=(A,R)=>{const d=A.win.document,c=d.getElementById("c");return[.15,.5,.85].some(f=>{const e=d.elementFromPoint(R-50,A.top+(A.bot-A.top)*f);return e&&e!==c&&!e.contains(c)})};
+// Profile: its own full chart. Candles on the left, traded volume by price on the right, for today, 3 days, a week or a month. Coins: Binance candles. Stocks: full-market 1 min bars from Alpaca, 16 min late.
+const PW={day:{n:"Today",d:1,iv:"1m",s:1},d3:{n:"3 days",d:3,iv:"3m",s:3},week:{n:"Week",d:7,iv:"5m",s:5},month:{n:"Month",d:30,iv:"30m",s:21}},PS={vol:"Volume",delta:"Delta",both:"Both",time:"Time"},PL={y:"Yesterday",w:"Last week",m:"Last month",trail:"POC trail"},DAY=864e5,IVMS={"1m":6e4,"3m":18e4,"5m":3e5,"15m":9e5,"30m":18e5,"1h":36e5};
+const pO=(()=>{const d={win:"day",show:"vol",y:1,w:0,m:0,trail:1};try{return{...d,...JSON.parse(opt("prof")||"{}")}}catch{return d}})();
+let P=null,pRef={},pBusy=false,pMouse=null,pDrag=null,pErr="";
+const utcDay=t=>Math.floor(t/DAY)*DAY;
+async function coinBars(k,iv,a,b){const u=coinApi(k),max=u.includes("fapi")?1500:1000,out=[];if(!u)throw Error("No candles for this symbol.");while(a<b){const r=await getJ(fetch(u+"klines?symbol="+tick(k)+"&interval="+iv+"&startTime="+a+"&endTime="+(b-1)+"&limit="+max));for(const c of r)out.push({t:c[0],o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5],b:+c[9]});if(r.length<max)break;a=r.at(-1)[0]+IVMS[iv]}return out}
+const nyOff={};function nyParts(t){const d=utcDay(t);nyOff[d]??=(()=>{const h=+new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hour:"numeric",hourCycle:"h23"}).format(d+12*36e5);return(h-12)*36e5})();const l=t+nyOff[d];return{day:utcDay(l),min:(l-utcDay(l))/6e4}}
+async function stockBars(k,a,b){b=Math.min(b,Date.now()-16*6e4);const jobs=[];for(let s=a;s<b;s+=12*DAY)jobs.push([s,Math.min(b,s+12*DAY)]);const iso=t=>new Date(t).toISOString().slice(0,19)+"Z",r=await Promise.all(jobs.map(([s,e])=>getJ(ask("/mm/alpaca/bars?symbol="+encodeURIComponent(tick(k))+"&start="+iso(s)+"&end="+iso(e)))));
+ const seen=new Set,out=[];for(const j of r)for(const c of j.bars||[]){const t=Date.parse(c.t),p=nyParts(t);if(p.min<570||p.min>=960||seen.has(t))continue;seen.add(t);out.push({t,o:c.o,h:c.h,l:c.l,c:c.c,v:c.v,b:null,day:p.day})}return out.sort((x,y)=>x.t-y.t)}
+function profile(bars,st,mode){const m=new Map;let lo=1/0,hi=-1/0;const add=(i,v,d)=>{const e=m.get(i)||{v:0,d:0};e.v+=v;e.d+=d;m.set(i,e)};const slot=new Map;
+ for(const b of bars){const i=Math.floor(b.l/st+1e-6),j=Math.max(i,Math.floor(b.h/st+1e-6)),n=j-i+1,dl=b.b==null?0:2*b.b-b.v;lo=Math.min(lo,i);hi=Math.max(hi,j);if(mode==="time"){const s=Math.floor(b.t/18e5);for(let x=i;x<=j;x++){const q=x+":"+s;if(!slot.has(q)){slot.set(q,1);add(x,1,0)}}}else for(let x=i;x<=j;x++)add(x,b.v/n,dl/n)}
+ if(!m.size)return null;let poc=lo,all=0;for(const[i,e]of m){all+=e.v;if(e.v>(m.get(poc)?.v||0))poc=i}let a=poc,z=poc,in_=m.get(poc).v;const at=i=>m.get(i)?.v||0;while(in_<all*.7&&(a>lo||z<hi)){const dn=a>lo?at(a-1):-1,up=z<hi?at(z+1):-1;if(up>=dn){z++;in_+=Math.max(0,up)}else{a--;in_+=Math.max(0,dn)}}
+ return{m,st,poc:(poc+.5)*st,val:a*st,vah:(z+1)*st,lo:lo*st,hi:(hi+1)*st,all}}
+function trail(bars,st){const m=new Map;let p=0,best=0;return bars.map(b=>{const i=Math.floor(b.l/st+1e-6),j=Math.max(i,Math.floor(b.h/st+1e-6));for(let x=i;x<=j;x++){const v=(m.get(x)||0)+b.v/(j-i+1);m.set(x,v);if(v>best){best=v;p=x}}return(p+.5)*st})}
+const pStep=(bars,stock)=>{let l=1/0,h=-1/0;for(const b of bars){l=Math.min(l,b.l);h=Math.max(h,b.h)}const r=(h-l)/150||h*1e-4,e=10**Math.floor(Math.log10(r)),s=(r/e<=1?1:r/e<=2?2:r/e<=5?5:10)*e;return stock?Math.max(.01,s):s};
+function pCalc(){const w=PW[P.win];let from=P.bars;if(P.stock){const days=[...new Set(P.bars.map(b=>b.day))].slice(-w.s);from=P.bars.filter(b=>b.day>=days[0])}else from=P.bars.filter(b=>b.t>=P.start);if(!from.length)from=P.bars;P.first=P.bars.indexOf(from[0]);P.st=pStep(from,P.stock);P.pr=profile(from,P.st,pO.show==="time"?"time":"vol");P.tr=trail(from,P.st);
+ const c=P.bars.at(-1).c,out=x=>x<P.pr.val?-1:x>P.pr.vah?1:0;P.side=out(c);let n=P.bars.length-1;while(n>P.first&&out(P.bars[n].c)===P.side)n--;P.since=P.bars[n].t}
+async function pLoad(full){if(pBusy||!view()?.own||!key||document.hidden)return;const k=key,win=pO.win,w=PW[win],stock=kind==="stock";pBusy=true;
+ try{const now=Date.now();if(full||P?.k!==k||P.win!==win){const start=stock?utcDay(now)-({day:7,d3:9,week:13,month:36})[win]*DAY:win==="day"?utcDay(now):now-w.d*DAY;
+   const bars=stock?await stockBars(k,start,now):await coinBars(k,w.iv,win==="day"?start-DAY/3:start,now);if(!bars.length)throw Error("No candles came back.");const same=P?.k===k&&P.win===win;P={k,win,stock,start,bars,at:now,n:same?P.n:0,off:same?P.off:0}}
+  else if(!stock){const a=P.bars.at(-1).t;for(const b of await coinBars(k,w.iv,a,now+1)){if(b.t===P.bars.at(-1).t)P.bars[P.bars.length-1]=b;else if(b.t>P.bars.at(-1).t){P.bars.push(b);if(P.off)P.off++}}if(win==="day"&&utcDay(now)!==P.start){pBusy=false;return pLoad(true)}P.at=now}
+  else if(nyOpen()&&now-P.at>6e4){pBusy=false;return pLoad(true)}
+  pCalc();pErr="";for(const r of["y","w","m"])if(pO[r])await pRefLoad(r)}catch(e){pErr="Could not load: "+(e.message||"no data")}finally{pBusy=false;pDraw()}}
+async function pRefLoad(r){const k=P.k,now=Date.now(),id=k+r+utcDay(now);if(pRef[id]!==undefined)return;const d0=utcDay(now),D=new Date(d0),mon=d0-((D.getUTCDay()+6)%7)*DAY,m1=Date.UTC(D.getUTCFullYear(),D.getUTCMonth(),1),m0=Date.UTC(D.getUTCFullYear(),D.getUTCMonth()-1,1);let bars;pRef[id]=null;
+ try{if(!P.stock)bars=await coinBars(k,r==="y"?"1m":r==="w"?"15m":"1h",...(r==="y"?[d0-DAY,d0]:r==="w"?[mon-7*DAY,mon]:[m0,m1]));
+  else if(r==="y"){const a=await stockBars(k,d0-8*DAY,now),days=[...new Set(a.map(b=>b.day))];bars=a.filter(b=>b.day===days.at(-2))}else{const[f,t]=r==="w"?[mon-7*DAY,mon]:[m0,m1];bars=(await stockBars(k,f,t+DAY)).filter(b=>b.day>=f&&b.day<t)}
+  pRef[id]=bars.length?profile(bars,pStep(bars,P.stock),"vol"):null}catch{delete pRef[id]}}
+const pLen=ms=>{const m=Math.round(ms/6e4);return m<60?m+" min":m<1440?Math.floor(m/60)+" h "+(m%60?m%60+" min":""):Math.floor(m/1440)+" d "+Math.floor(m%1440/60)+" h"};
+function pDraw(){const c=$("prof"),on=!!view()?.own;c.hidden=$("profbar").hidden=$("proflines").hidden=!on;if(!on)return;const w=c.clientWidth,h=c.clientHeight,q=devicePixelRatio||1;if(!w)return;if(c.width!==Math.round(w*q)||c.height!==Math.round(h*q)){c.width=Math.round(w*q);c.height=Math.round(h*q)}
+ const g=c.getContext("2d");g.setTransform(q,0,0,q,0,0);g.fillStyle="#0f1417";g.fillRect(0,0,w,h);g.font="12px Roboto,system-ui,sans-serif";g.textBaseline="middle";
+ if(!P?.pr||P.k!==key||P.win!==pO.win){g.fillStyle="#9fb0b7";g.textAlign="center";g.fillText(pErr||"Loading the profile",w/2,h/2);return}
+ const AX=74,PB=Math.min(230,w*.2),R=w-AX,BOT=h-24,TOP=44,B=P.bars,pr=P.pr,all=B.length;if(!P.n)P.n=P.win==="day"?Math.min(all,P.stock?390:260):all-P.first;P.n=Math.max(20,Math.min(all,P.n));P.off=Math.max(0,Math.min(all-P.n,P.off));
+ const cent=x=>P.stock&&x.st<.011?.005:0,plotR=R-PB-14,i1=all-P.off,i0=Math.max(0,Math.floor(i1-P.n)),bw=plotR/P.n,X=i=>plotR-(i1-i-.5)*bw;if(T?.k===P.k&&T.last&&!P.stock){const l=B[all-1];l.c=T.last;l.h=Math.max(l.h,l.c);l.l=Math.min(l.l,l.c)}
+ let lo=pr.lo,hi=pr.hi;for(let i=i0;i<i1;i++){lo=Math.min(lo,B[i].l);hi=Math.max(hi,B[i].h)}const pad=(hi-lo)*.04||hi*.001;lo-=pad;hi+=pad;const Y=p=>BOT-(p-lo)/(hi-lo)*(BOT-TOP),back=y=>lo+(BOT-y)/(BOT-TOP)*(hi-lo);
+ const rr=(hi-lo)/9,e=10**Math.floor(Math.log10(rr)),gs=(rr/e<1.5?1:rr/e<3.5?2:rr/e<7.5?5:10)*e,dp=P.stock?2:Math.max(0,-Math.floor(Math.log10(gs)+1e-9)),f=(p,d=dp)=>p.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+ g.textAlign="left";for(let p=Math.ceil(lo/gs)*gs;p<hi;p+=gs){const y=Y(p);if(y<TOP-8)continue;g.fillStyle="#172025";g.fillRect(0,y,R,1);g.fillStyle="#8fa1a9";g.fillText(f(p),R+10,y)}
+ const hm=t=>new Date(t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}),dm=t=>new Date(t).toLocaleDateString("en-US",{month:"short",day:"numeric"}),far=P.win!=="day";g.textAlign="center";const every=Math.max(1,Math.ceil(90/bw)),nice=[5,10,15,30,60,120,240,480,1440,2880,5760].find(m=>m*6e4/IVMS[P.stock?"1m":PW[P.win].iv]>=every)||every;
+ let lastX=-99;for(let i=i0;i<i1;i++){const t=B[i].t,loc=t-new Date(t).getTimezoneOffset()*6e4,nd=i>0&&dm(t)!==dm(B[i-1].t),hit=nice>=1440?nd:loc%(nice*6e4)===0||P.stock&&nd;if(!hit)continue;const x=X(i);if(x-lastX<64||x<24||x>plotR-10)continue;lastX=x;g.fillStyle="#172025";g.fillRect(x,TOP,1,BOT-TOP);g.fillStyle="#8fa1a9";g.fillText(nd||nice>=1440?dm(t):hm(t),x,BOT+13)}
+ // value area band and profile
+ g.fillStyle="#2f6fd012";g.fillRect(Math.max(0,X(P.first)),Y(pr.vah),R-Math.max(0,X(P.first)),Y(pr.val)-Y(pr.vah));
+ const max=Math.max(...[...pr.m.values()].map(x=>x.v)),md=Math.max(1e-9,...[...pr.m.values()].map(x=>Math.abs(x.d))),bh=Math.max(1,(BOT-TOP)*P.st/(hi-lo)-.6),noD=P.stock&&(pO.show==="delta"||pO.show==="both");
+ for(const[i,x]of pr.m){const p=i*P.st,y=Y(p+P.st),inn=p>=pr.val-1e-9&&p<pr.vah-1e-9,isP=Math.abs(p+P.st/2-pr.poc)<P.st/2;if(pO.show!=="delta"||noD){const l=x.v/max*PB;g.fillStyle=isP?"#f0b429":inn?"#5b93e0cc":"#3d5670aa";g.fillRect(R-l,y,l,bh)}if(!noD&&(pO.show==="delta"||pO.show==="both")){const l=Math.abs(x.d)/md*PB*(pO.show==="both"?.5:1);g.fillStyle=x.d>=0?"#2fc47cdd":"#ee5a66dd";g.fillRect(R-l,y,l,bh)}}
+ const dash=(y,x0,x1,col,d)=>{g.strokeStyle=col;g.lineWidth=1;g.setLineDash(d);g.beginPath();g.moveTo(x0,Math.round(y)+.5);g.lineTo(x1,Math.round(y)+.5);g.stroke();g.setLineDash([])};
+ const used=[];for(const[r,nm,col]of[["y","Yesterday","#a98be0"],["w","Last week","#4fb7c4"],["m","Last month","#c78a5a"]]){const o=pO[r]&&pRef[P.k+r+utcDay(Date.now())];if(!o)continue;for(const[a,b]of[["high",o.vah],["POC",o.poc],["low",o.val]]){const y=Y(b);if(y<TOP||y>BOT)continue;dash(y,0,plotR,col,[2,4]);if(used.some(u=>Math.abs(u-y)<13))continue;used.push(y);g.textAlign="left";g.fillStyle=col;g.fillText(nm+" "+(a==="POC"?"POC":"value "+a)+" "+f(a==="POC"?b-cent(o):b),8,y-8)}}
+ if(pO.trail){g.strokeStyle="#f0b429";g.lineWidth=1.3;g.beginPath();let st=0;for(let i=Math.max(i0,P.first);i<i1;i++){const y=Y(P.tr[i-P.first]??pr.poc),x=X(i);if(!st++){g.moveTo(x,y)}else{g.lineTo(x,Y(P.tr[i-1-P.first]));g.lineTo(x,y)}}g.stroke()}
+ // candles, grouped when they get too thin
+ const grp=Math.max(1,Math.ceil(3.2/bw));for(let i=Math.floor(i0/grp)*grp;i<i1;i+=grp){let o=B[i].o,cl=o,hh=-1/0,ll=1/0;for(let j=i;j<Math.min(i+grp,all);j++){const b=B[j];cl=b.c;hh=Math.max(hh,b.h);ll=Math.min(ll,b.l)}const x=X(i+(grp-1)/2),cw=Math.max(1,bw*grp*.68);if(x<-cw)continue;g.fillStyle=cl>=o?"#2fc47c":"#ee5a66";g.fillRect(x-.5,Y(hh),1,Math.max(1,Y(ll)-Y(hh)));const y=Y(Math.max(o,cl));g.fillRect(x-cw/2,y,cw,Math.max(1,Y(Math.min(o,cl))-y))}
+ const pill=(p,t,bg,fg)=>{const y=Y(p);if(y<TOP||y>BOT)return;dash(y,plotR-10,R,bg==="#f0b429"?bg:"#7db3ff",[4,4]);g.font="600 11px Roboto,system-ui,sans-serif";const tw=g.measureText(t).width+14;g.fillStyle=bg;g.strokeStyle="#7db3ff";g.beginPath();g.roundRect(R-tw-5,y-9,tw,18,9);g.fill();if(bg!=="#f0b429")g.stroke();g.fillStyle=fg;g.textAlign="left";g.fillText(t,R-tw+2,y+.5);g.font="12px Roboto,system-ui,sans-serif"};pill(pr.vah,"VAH "+f(pr.vah),"#13233a","#dcebff");pill(pr.val,"VAL "+f(pr.val),"#13233a","#dcebff");pill(pr.poc,"POC "+f(pr.poc-cent(pr)),"#f0b429","#1a1405");
+ const last=B[all-1],up=last.c>=last.o,ly=Y(last.c);dash(ly,0,R,"#9fb0b766",[2,3]);g.fillStyle=up?"#1f9d60":"#d0454f";g.fillRect(R+1,ly-10,AX-1,20);g.fillStyle="#fff";g.font="600 12px Roboto,system-ui,sans-serif";g.textAlign="left";g.fillText(f(last.c,P.stock?2:Math.max(1,dp)),R+8,ly+.5);
+ // where price is now, in words
+ const say=P.side?"Price is "+(P.side<0?"below":"above")+" the value area for "+pLen(last.t+6e4-P.since):"Price is inside the value area";g.fillStyle=P.side?"#f0b429":"#9fb0b7";g.textAlign="left";g.fillText(say,12,20);const sw=g.measureText(say).width;g.font="12px Roboto,system-ui,sans-serif";g.fillStyle="#8fa1a9";
+ let hv=null;if(pMouse&&pMouse.x<R&&pMouse.y>TOP&&pMouse.y<BOT){const i=Math.round(i1-.5-(plotR-pMouse.x)/bw);if(i>=i0&&i<i1&&pMouse.x<plotR)hv=B[i];dash(pMouse.y,0,R,"#9fb0b799",[3,3]);g.fillStyle="#2b373d";g.fillRect(R+1,pMouse.y-9,AX-1,18);g.fillStyle="#fff";g.fillText(f(back(pMouse.y),P.stock?2:Math.max(1,dp)),R+8,pMouse.y+.5);if(hv){const x=X(i);g.strokeStyle="#9fb0b766";g.setLineDash([3,3]);g.beginPath();g.moveTo(x,TOP);g.lineTo(x,BOT);g.stroke();g.setLineDash([]);const t=dm(hv.t)+" "+hm(hv.t),tw=g.measureText(t).width+12;g.fillStyle="#2b373d";g.fillRect(x-tw/2,BOT+3,tw,18);g.fillStyle="#fff";g.textAlign="center";g.fillText(t,x,BOT+12.5);g.textAlign="left"}}
+ const sess=P.stock?(P.win==="day"?"Session of "+dm(B[P.first].t):P.win==="week"?"Last 5 sessions":P.win==="month"?"Last 21 sessions":"Last 3 sessions")+", 16 min late":P.win==="day"?"Today, since "+hm(P.start):"Last "+PW[P.win].d+" days",pd=P.stock?2:1;g.fillStyle="#8fa1a9";g.fillText(hv?"Open "+f(hv.o,pd)+"   High "+f(hv.h,pd)+"   Low "+f(hv.l,pd)+"   Close "+f(hv.c,pd)+"   Volume "+Math.round(hv.v).toLocaleString("en-US"):sess+(noD?". Stock data has no buyer and seller split, so volume is shown":""),sw+30,20);P.geo={bw,plotR,i1}}
+{const seg=(name,o,cur,fn)=>{const s=document.createElement("div");s.className="seg";s.setAttribute("role","group");s.setAttribute("aria-label",name);for(const[k,n]of Object.entries(o)){const b=document.createElement("button");b.type="button";b.textContent=n.n||n;b.setAttribute("aria-pressed",cur()===k);b.onclick=()=>{fn(k);opt("prof",JSON.stringify(pO));for(const x of s.children)x.setAttribute("aria-pressed",x===b)};s.append(b)}return s};
+ $("profbar").append(seg("Time window",PW,()=>pO.win,k=>{pO.win=k;pDraw();pLoad()}),seg("Show",PS,()=>pO.show,k=>{pO.show=k;if(P?.pr)pCalc();pDraw()}));
+ for(const[k,n]of Object.entries(PL)){const b=document.createElement("button");b.type="button";b.textContent=n;b.setAttribute("aria-pressed",!!pO[k]);b.onclick=()=>{pO[k]=pO[k]?0:1;b.setAttribute("aria-pressed",!!pO[k]);opt("prof",JSON.stringify(pO));pDraw();pLoad()};$("proflines").append(b)}
+ const c=$("prof");c.onpointermove=e=>{pMouse={x:e.offsetX,y:e.offsetY};if(pDrag&&P?.geo)P.off=pDrag.off+(e.offsetX-pDrag.x)/P.geo.bw;pDraw()};c.onpointerdown=e=>{if(!P)return;c.setPointerCapture(e.pointerId);pDrag={x:e.offsetX,off:P.off||0}};c.onpointerup=c.onpointercancel=()=>pDrag=null;c.onpointerleave=()=>{pMouse=null;pDraw()};c.ondblclick=()=>{if(P){P.n=0;P.off=0;pDraw()}};
+ c.addEventListener("wheel",e=>{if(!P?.geo)return;e.preventDefault();const k=Math.exp(Math.sign(e.deltaY)*.15),at=(P.geo.plotR-e.offsetX)/P.geo.bw,n=Math.max(20,Math.min(P.bars.length,P.n*k));P.off+=at*(1-n/P.n);P.n=n;pDraw()},{passive:false})}
+addEventListener("resize",()=>pDraw());setInterval(()=>pLoad(),3000);setInterval(pDraw,500);
 // Walls: book bars, big waiting orders with size and age, and what happens when they are hit. Drawn over the chart in Clear view only. Prices are lined up with the numbers the chart itself draws.
 const WEVERY=3000;let W=null,wAxis=null,wBusy=false;
 const wStep=m=>{const r=m*1e-4,p=10**Math.floor(Math.log10(r));return Math.max((r/p<1.5?1:r/p<3.5?2:r/p<7.5?5:10)*p,0)};
